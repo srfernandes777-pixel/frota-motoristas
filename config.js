@@ -1,6 +1,4 @@
-// Preencha com os dados do SEU projeto Supabase (Project Settings > API Keys).
-// Use a chave PUBLICÁVEL (começa com sb_publishable_). NUNCA coloque aqui a chave secreta.
-window.CONFIG = {
-  SUPABASE_URL: "https://mqtqhmvulrerforfvtjd.supabase.co/rest/v1/",
-  SUPABASE_KEY: "sb_publishable_bmbn9ch06HX1MNmyBE6wqw_6AXlCRpu"
-};
+// Este arquivo fica VAZIO de propósito: a empresa é escolhida pelo link/QR que o responsável envia (veja conexao.js).
+// Só preencha aqui se for instalar o app para UMA empresa só e sem link:
+//   window.CONFIG = { SUPABASE_URL: "https://xxxx.supabase.co", SUPABASE_KEY: "sb_publishable_..." };
+window.CONFIG = window.CONFIG || {};
