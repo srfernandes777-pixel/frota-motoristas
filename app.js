@@ -105,10 +105,10 @@
   const configPendente = () => { const u = String(CFG.SUPABASE_URL || "").trim(), k = String(CFG.SUPABASE_KEY || "").trim(); return !/^https?:\/\//i.test(u) || /x{5,}/i.test(u) || !k || /x{8,}/i.test(k); };
   function diagnostico(e) {
     const m = String(e && e.message || "");
-    if (e && e.rede) return "Não consegui falar com o servidor. Confira a URL no config.js e a internet.";
-    if (/invalid path/i.test(m)) return "A URL do config.js tem algo depois de .supabase.co. Deixe só o endereço do projeto, no formato https://xxxx.supabase.co";
-    if (/PGRST202|find the function|schema cache/i.test(m)) return "O banco ainda não tem as funções do app offline. Rode o arquivo schema_v3_offline.sql no Supabase e aguarde 1 minuto.";
-    if (/api key|apikey|jwt|401|403|permission/i.test(m)) return "A chave do config.js foi recusada. Use a chave PUBLICÁVEL (sb_publishable_...) do seu projeto.";
+    if (e && e.rede) return "Não consegui falar com o servidor. Confira a internet e, se o problema continuar, peça um novo link ao responsável.";
+    if (/invalid path/i.test(m)) return "O endereço da empresa está incorreto. Peça um novo link ou QR code ao responsável.";
+    if (/PGRST202|find the function|schema cache/i.test(m)) return "O banco da empresa ainda não está pronto. Avise o responsável (ele precisa concluir a instalação da nuvem no sistema).";
+    if (/api key|apikey|jwt|401|403|permission/i.test(m)) return "A chave da empresa foi recusada. Peça um novo link ou QR code ao responsável.";
     return "Erro do servidor: " + m;
   }
 
@@ -215,7 +215,7 @@
   }
   async function carregarNomes() {
     S.erroNomes = "";
-    if (configPendente()) { S.erroNomes = "O arquivo config.js ainda não foi preenchido com a URL e a chave do seu Supabase."; return; }
+    if (configPendente()) { S.erroNomes = "Este celular ainda não está ligado à empresa. Use o link ou o QR code do responsável."; return; }
     if (!online()) { if (!S.nomes.length) S.erroNomes = "Sem sinal. Na primeira vez é preciso abrir o app com internet."; return; }
     try {
       const n = await rpc("app_nomes"); S.nomes = n || []; await idb.put("cache", { k: "nomes", v: S.nomes });
@@ -407,7 +407,7 @@
       (n ? `<div class="aviso">📥 ${n} registro(s) aguardando envio.${online() ? ' <button data-act="sincronizar">Enviar agora</button>' : " Serão enviados quando houver sinal."}</div>` : "") + msgEnvio + msgErroFila;
   }
   function vLogin() {
-    return `<h1>🚛 Registros da Frota</h1>${S.aviso ? `<div class="aviso">${esc(S.aviso)}</div>` : ""}
+    return `<h1>🚛 Registros da Frota</h1>${avisoTroca()}${S.aviso ? `<div class="aviso">${esc(S.aviso)}</div>` : ""}
       <label>Quem é você?</label><select id="lg_nome">${opts(S.nomes, "", "— selecione —")}</select>
       <label>PIN (4 a 6 números)</label><input id="lg_pin" type="password" data-mask="pin" maxlength="6" autocomplete="off">
       <label class="chk"><input type="checkbox" id="lg_manter" checked> Manter conectado neste celular</label>
@@ -415,7 +415,21 @@
       <div id="msg"></div><button class="pri" data-act="entrar">Entrar</button>
       ${S.erroNomes ? `<div class="erro">${esc(S.erroNomes)}<br><br><button data-act="recarregar-nomes">🔄 Tentar de novo</button></div>` : ""}
       ${online() ? "" : '<div class="aviso">Sem sinal. Na primeira vez é preciso entrar com internet; depois o app funciona sem sinal.</div>'}
-      <p class="peq">Servidor: ${esc((() => { try { return new URL(CFG.SUPABASE_URL).host; } catch (e) { return "não configurado"; } })())}</p>`;
+      <p class="peq">Empresa: ${esc(CFG.NOME || (() => { try { return new URL(CFG.SUPABASE_URL).host; } catch (e) { return "não configurada"; } })())} · <a href="#" data-act="trocar-empresa">trocar</a></p>`;
+  }
+  function vConectar() {
+    const qr = typeof BarcodeDetector !== "undefined" && navigator.mediaDevices;
+    return `<h1>🚛 Registros da Frota</h1>
+      <p>Este celular ainda não está ligado à sua empresa.</p>
+      <p class="peq">Abra o <b>link</b> ou leia o <b>QR code</b> que o responsável da empresa enviou. Se preferir, cole o código abaixo.</p>
+      ${window.CONEXAO_ERRO ? `<div class="erro">${esc(window.CONEXAO_ERRO)}</div>` : ""}
+      <label>Código da empresa</label><textarea id="cn_codigo" rows="3" autocomplete="off" spellcheck="false" placeholder="Cole aqui o código ou o link completo"></textarea>
+      <div id="msg"></div><button class="pri" data-act="conectar-codigo">Conectar</button>
+      ${qr ? '<div style="height:10px"></div><button data-act="conectar-qr">📷 Ler QR code com a câmera</button><div id="cn_cam"></div>' : ""}`;
+  }
+  function avisoTroca() {
+    const p = window.Conexao && window.Conexao.pendente();
+    return p ? `<div class="aviso">Chegou um link da empresa <b>${esc(p.nome || new URL(p.url).host)}</b>. Quer trocar para ela?<br><button class="pri" data-act="aceitar-troca">Trocar de empresa</button><button data-act="recusar-troca">Continuar nesta</button></div>` : "";
   }
   function vHome() {
     return `${barra()}<h1>Olá, ${esc(S.sessao.nome.split(" ")[0])}! 👋</h1><p class="peq">O que você quer registrar?</p>
@@ -714,10 +728,11 @@
   }
 
   function render() {
+    if (configPendente() && !S.sessao) S.tela = "conectar";
     let campos = S.camposRestaurar;
     if (!campos && S.sessao && S.tela === S.renderTela && S.fase === S.renderFase &&
         S.rascunhoId && S.rascunhoId === S.renderRascunhoId && telasFluxo.includes(S.tela) && S.fase === "form") campos = camposAtuais();
-    const v = { login: vLogin, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes }[S.tela]
+    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes }[S.tela]
       || (S.tela === "abast" ? (S.fase === "form" ? vAbast : S.fase === "confirmar" ? vConfAbast : vOk)
         : S.tela === "coleta" ? (S.fase === "form" ? vColeta : S.fase === "confirmar" ? vConfColeta : vOk)
         : S.tela === "manutencao" ? (S.fase === "form" ? vManutencao : S.fase === "confirmar" ? vConfManutencao : vOk) : vHome);
@@ -946,6 +961,38 @@
     "marcar-novo"(a) { return acaoMarcar($("#cl_novo").value, a, $("#cl_novo_msg")); },
     "marcar-coleta"(a) { const sel = $("#co_cli").value; return acaoMarcar(sel === OUTRO ? $("#co_cli_txt").value : sel, a, $("#msg_loc")); },
     sincronizar() { sincronizar(true); },
+    "conectar-codigo"() {
+      try { window.Conexao.salvar(window.Conexao.decodificar($("#cn_codigo").value)); location.reload(); }
+      catch (e) { msg(esc(e.message)); }
+    },
+    async "conectar-qr"() {
+      const alvo = $("#cn_cam"); if (!alvo) return;
+      try {
+        const det = new BarcodeDetector({ formats: ["qr_code"] });
+        const fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        const v = document.createElement("video"); v.setAttribute("playsinline", ""); v.muted = true; v.srcObject = fluxo; v.style.cssText = "width:100%;border-radius:12px;margin-top:.6rem";
+        alvo.innerHTML = ""; alvo.appendChild(v); await v.play();
+        const parar = () => fluxo.getTracks().forEach(t => t.stop());
+        const volta = async () => {
+          if (!v.isConnected) { parar(); return; }
+          try { const r = await det.detect(v); if (r.length) { try { window.Conexao.salvar(window.Conexao.decodificar(r[0].rawValue)); parar(); location.reload(); return; } catch (e) { msg(esc(e.message)); } } } catch (e) { /* tenta de novo */ }
+          setTimeout(volta, 300);
+        };
+        volta();
+      } catch (e) { msg("Não consegui abrir a câmera. Cole o código no campo acima."); }
+    },
+    async "trocar-empresa"() {
+      const f = await idb.all("fila");
+      if (f.length) { S.aviso = `Há ${f.length} registro(s) neste celular esperando envio. Envie-os (com internet) antes de trocar de empresa.`; render(); return; }
+      if (!confirm("Desligar este celular da empresa atual?")) return;
+      await limparDadosEmpresa(); window.Conexao.limpar(); location.reload();
+    },
+    async "aceitar-troca"() {
+      const f = await idb.all("fila"), p = window.Conexao.pendente();
+      if (f.length) { S.aviso = `Há ${f.length} registro(s) neste celular esperando envio. Envie-os (com internet) antes de trocar de empresa.`; render(); return; }
+      await limparDadosEmpresa(); window.Conexao.salvar(p); location.reload();
+    },
+    "recusar-troca"() { window.Conexao.recusarPendente(); render(); },
     async "recarregar-nomes"() { await carregarNomes(); render(); },
     foto(a) { $("#" + a.dataset.alvo).click(); },
     outro(a) { /* tratado no evento change */ },
@@ -1082,6 +1129,10 @@
     if (tela === "manutencoes") await carregarManutencoes();
     else if (tela === "meus" || tela === "dre") { await carregarMeus(); if (S.tela === tela) render(); }
     else if (tela === "frota") { await carregarUltimosAbast(); if (S.tela === tela) render(); }
+  }
+  async function limparDadosEmpresa() {
+    limparSessao();
+    for (const k of ["nomes", "listas", "locais", "ultimos-abastecimentos"]) { try { await idb.del("cache", k); } catch (e) { /* já vazio */ } }
   }
   async function iniciar() {
     document.head.appendChild(Object.assign(document.createElement("style"), { textContent: CSS_EXTRA }));

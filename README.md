@@ -1,6 +1,9 @@
 # Registros da Frota
 
-Aplicativo estático para motoristas, configurado em `config.js` e servido por HTTPS.
+Aplicativo estático para motoristas, servido por HTTPS.
+
+## Conexão com a empresa (v17)
+O app não traz mais a URL e a chave fixas. O sistema da empresa gera um **link/QR code** (`https://SEU-APP/#c=...`) com o endereço do projeto Supabase e a chave **publicável**; ao abrir o link, `conexao.js` valida e guarda isso no celular. Assim **um único app serve várias empresas**. A chave secreta é recusada. Se chegar um link de outra empresa, o app pergunta antes de trocar e só troca se não houver registros esperando envio. Também dá para colar o código ou ler o QR dentro do app. Para uma instalação de empresa única, ainda é possível preencher o `config.js` (ele vale quando não há conexão guardada).
 
 ## Manutenção
 

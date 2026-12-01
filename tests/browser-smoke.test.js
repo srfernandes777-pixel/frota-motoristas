@@ -37,7 +37,7 @@ test("navegação, câmera, reinício e troca de usuário no navegador", { skip:
     }
     if (req.url === "/config.js") { res.writeHead(200, { "content-type": "application/javascript" }); res.end('window.CONFIG={SUPABASE_URL:location.origin,SUPABASE_KEY:"test-key"}'); return; }
     const nome = req.url === "/" ? "index.html" : req.url.slice(1).split("?")[0];
-    if (!["index.html", "app.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"].includes(nome)) { res.writeHead(404); res.end(); return; }
+    if (!["index.html", "app.js", "conexao.js", "sw.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"].includes(nome)) { res.writeHead(404); res.end(); return; }
     res.writeHead(200, { "content-type": nome.endsWith(".js") ? "application/javascript" : nome.endsWith(".html") ? "text/html" : "application/octet-stream" });
     fs.createReadStream(path.join(process.cwd(), nome)).pipe(res);
   });
