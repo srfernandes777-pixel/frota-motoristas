@@ -27,7 +27,7 @@ function app(shared) {
   };
   context.window = { CONFIG: { SUPABASE_URL: "https://example.supabase.co", SUPABASE_KEY: "test-key" }, crypto: context.crypto, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
   let source = fs.readFileSync(process.env.FROTA_APP_SOURCE || "app.js", "utf8");
-  source = source.replace("window.__frota = { S, acoes, sincronizar, idb, iniciar };", "window.__frota = { S, acoes, sincronizar, idb, iniciar, render, atualizarListas, carregarManutencoes, carregarMeus, guardarContexto };");
+  source = source.replace("window.__frota = { S, acoes, sincronizar, idb, iniciar };", "window.__frota = { S, acoes, sincronizar, idb, iniciar, render, atualizarListas, carregarManutencoes, carregarMeus, guardarContexto, carregarDiario };");
   source = source.replace("  iniciar();", "");
   vm.runInNewContext(source, context);
   const api = context.window.__frota, stores = shared.stores;
@@ -605,4 +605,29 @@ test("checklist exige descrição quando há atenção e horímetro quando há p
   assert.equal(stores.fila.size, 0);
   assert.match(element("#msg").innerHTML, /Descreva/);
   assert.match(element("#msg").innerHTML, /horímetro/);
+});
+
+test("diário de bordo: iniciar jornada, parada e linha do tempo com o que está só no celular", async () => {
+  const { api, context, element, stores } = app();
+  let n = 0; context.crypto.randomUUID = () => "00000000-0000-4000-8000-" + String(++n).padStart(12, "0");
+  api.S.veiculo = "ABC"; api.S.listas = { veiculos: [{ placa: "ABC", ultimo_odometro: 100 }] };
+  api.S.tela = "diario"; api.S.djForm = "inicio";
+  element("#dj_odo").value = "";
+  await api.acoes["dj-salvar"]();
+  assert.match(element("#msg").innerHTML, /odômetro/);
+  assert.equal(stores.fila.size, 0);
+  element("#dj_odo").value = "150"; element("#dj_txt").value = "";
+  await api.acoes["dj-salvar"]();
+  assert.equal(stores.fila.size, 1);
+  assert.equal(api.S.djForm, null);
+  assert.match(element("#app").innerHTML, /Jornada em andamento/);
+  assert.match(element("#app").innerHTML, /Finalizar jornada/);
+  assert.match(element("#app").innerHTML, /aguardando envio/);
+  api.S.djForm = "parada"; element("#dj_motivo").value = "Descanso"; element("#dj_txt").value = "";
+  await api.acoes["dj-salvar"]();
+  const p = Array.from(stores.fila.values()).find(i => i.reg.tipo === "parada");
+  assert.equal(p.reg.texto, "Descanso");
+  api.S.djForm = "ocorrencia"; element("#dj_txt").value = "";
+  await api.acoes["dj-salvar"]();
+  assert.equal(stores.fila.size, 2);  // ocorrência sem texto não é guardada
 });

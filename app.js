@@ -6,6 +6,8 @@
   const CATEGORIAS = { hidraulico_compactador: "Sistema Hidráulico e Compactador", freios_suspensao: "Freios e Suspensão", pneus_rodas: "Pneus e Rodas", motor_transmissao: "Motor e Transmissão", eletrico_iluminacao: "Sistema Elétrico e Iluminação", carroceria_seguranca: "Carroceria e Segurança" };
   const CHECK_STATUS = { ok: "✅ Tudo certo", atencao: "⚠️ Precisa de atenção", problema: "🔴 Problema identificado" };
   const MAX_FOTOS_ITEM = 3;
+  const DIARIO_TIPOS = { inicio_jornada: ["🟢", "Início da jornada"], inspecao: ["📝", "Inspeção do caminhão"], abastecimento: ["⛽", "Abastecimento"], coleta: ["📦", "Coleta"], parada: ["⏸️", "Parada"], ocorrencia: ["⚠️", "Ocorrência"], fim_jornada: ["🏁", "Fim da jornada"] };
+  const MOTIVOS_PARADA = ["Almoço / refeição", "Descanso", "Aguardando liberação", "Trânsito / bloqueio", "Problema no veículo", "Outro"];
   function categoriaDoItem(nome) {  // liga o item do checklist ao sistema do relato de manutenção
     const t = String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
     if (/pneu|calibra|roda/.test(t)) return "pneus_rodas";
@@ -280,6 +282,7 @@
         try {
           const regEnv = Object.assign({}, it.reg, { id_cliente: it.id_cliente, registrado_em: it.registrado_em });
           let resp; if (it.tipo === "manutencao") resp = await enviarManutencao(it);
+          else if (it.tipo === "evento") resp = await rpc("app_enviar_evento", { p_token: token(), p_reg: regEnv });
           else if (it.tipo === "checklist") resp = await rpc("app_enviar_checklist", { p_token: token(), p_reg: regEnv });
           else if (it.tipo === "local") resp = await rpc("app_enviar_local", { p_token: token(), p_reg: regEnv });
           else resp = await rpc("app_enviar", { p_token: token(), p_tabela: it.tipo, p_reg: regEnv, p_foto: null, p_fotos: it.fotos || (it.foto ? [it.foto] : []) });
@@ -445,6 +448,84 @@
     const p = window.Conexao && window.Conexao.pendente();
     return p ? `<div class="aviso">Chegou um link da empresa <b>${esc(p.nome || new URL(p.url).host)}</b>. Quer trocar para ela?<br><button class="pri" data-act="aceitar-troca">Trocar de empresa</button><button data-act="recusar-troca">Continuar nesta</button></div>` : "";
   }
+  const horaBR = iso => { try { return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
+  const tipoDiario = t => t === "inicio" ? "inicio_jornada" : t === "fim" ? "fim_jornada" : t;
+  function eventosDoDia() {  // servidor + o que ainda está só neste celular
+    const dia = S.diarioData || hoje(), lista = [];
+    ((S.diario && S.diario.eventos) || []).forEach(e => lista.push(Object.assign({ nuvem: true }, e)));
+    (S._fila || []).filter(i => i.motorista === S.sessao.nome).forEach(i => {
+      const r = i.reg || {}, q = i.registrado_em;
+      if (isoData(new Date(q)) !== dia) return;
+      let e = null;
+      if (i.tipo === "evento") e = { tipo: tipoDiario(r.tipo), placa: r.placa, odometro: r.odometro, texto: r.texto };
+      else if (i.tipo === "checklist") e = { tipo: "inspecao", placa: r.placa, odometro: r.odometro, texto: (r.itens || []).some(x => x.status === "problema") ? "Problema identificado" : (r.itens || []).some(x => x.status === "atencao") ? "Itens com atenção" : "Tudo certo" };
+      else if (i.tipo === "abast") e = { tipo: "abastecimento", placa: r.placa, odometro: r.odometro, texto: `${fmtDec(r.litros)} L${r.posto ? " · " + r.posto : ""}` };
+      else if (i.tipo === "coleta") e = { tipo: "coleta", placa: r.placa, texto: `${r.cliente || "Cliente"}${r.peso_liquido != null ? " · " + fmtDec(r.peso_liquido) + " kg" : ""}` };
+      else if (i.tipo === "manutencao") e = { tipo: "ocorrencia", placa: r.placa, odometro: r.odometro, texto: "Relato de manutenção: " + String(r.descricao || "").slice(0, 120) };
+      if (e) lista.push(Object.assign(e, { quando: q, nuvem: false }));
+    });
+    return lista.sort((a, b) => new Date(a.quando).getTime() - new Date(b.quando).getTime());
+  }
+  function vDiario() {
+    const dia = S.diarioData || hoje(), ehHoje = dia === hoje(), ev = eventosDoDia();
+    const jornadas = ev.filter(e => e.tipo === "inicio_jornada" || e.tipo === "fim_jornada"), ultima = jornadas[jornadas.length - 1];
+    const emJornada = !!ultima && ultima.tipo === "inicio_jornada";
+    const f = S.djForm;
+    let form = "";
+    if (f && ehHoje) {
+      const odoCampo = `<label for="dj_odo">Odômetro (km)</label><input id="dj_odo" data-mask="int" inputmode="numeric">`;
+      const textoCampo = f === "parada" ? `<label for="dj_motivo">Motivo</label><select id="dj_motivo">${MOTIVOS_PARADA.map(m => `<option>${esc(m)}</option>`).join("")}</select><label for="dj_txt">Detalhe (opcional)</label><textarea id="dj_txt" maxlength="250" rows="2"></textarea>`
+        : f === "ocorrencia" ? `<label for="dj_txt">O que aconteceu? (obrigatório)</label><textarea id="dj_txt" maxlength="300" rows="3"></textarea><p class="peq">Para problema mecânico, use também <b>Manutenção</b> (com foto).</p>`
+        : `<label for="dj_txt">Observação (opcional)</label><textarea id="dj_txt" maxlength="300" rows="2"></textarea>`;
+      form = `<div class="card"><b>${esc(DIARIO_TIPOS[tipoDiario(f)][1])}</b>${f === "inicio" || f === "fim" ? `<br><span class="peq">Caminhão: ${esc(S.veiculo || "—")}</span>${odoCampo}` : ""}${textoCampo}
+        <div id="msg" role="alert"></div><button class="pri" data-act="dj-salvar">Salvar</button><div style="height:.4rem"></div><button data-act="dj-cancelar">Cancelar</button></div>`;
+    }
+    const botoes = !ehHoje || f ? "" : `<div class="grade3" style="grid-template-columns:repeat(2,1fr)">
+      ${emJornada ? '<button class="pri" data-act="dj-abrir" data-f="fim">🏁<br>Finalizar jornada</button>' : '<button class="pri" data-act="dj-abrir" data-f="inicio">🟢<br>Iniciar jornada</button>'}
+      <button data-act="dj-abrir" data-f="parada">⏸️<br>Parada</button><button data-act="dj-abrir" data-f="ocorrencia" style="grid-column:1/-1">⚠️ Registrar ocorrência</button></div>`;
+    const linhas = ev.map(e => { const t = DIARIO_TIPOS[e.tipo] || ["•", e.tipo]; return `<li class="dj-item"><span class="dj-h">${esc(horaBR(e.quando))}</span><div class="dj-c"><b>${t[0]} ${esc(t[1])}</b>${e.placa ? ` · ${esc(e.placa)}` : ""}${e.odometro != null ? ` · ${fmtInt(e.odometro)} km` : ""}${e.texto ? `<br><span class="peq">${esc(e.texto)}</span>` : ""}${e.nuvem === false ? '<br><span class="peq">⏳ aguardando envio</span>' : ""}</div></li>`; }).join("");
+    const aviso = S.diarioErro ? `<div class="aviso">${esc(S.diarioErro)}</div>` : "";
+    return `${barra()}<button data-act="ir" data-t="home" style="width:auto;min-height:2.6rem">← Início</button><h2>📖 Meu diário de bordo</h2>
+      <label for="dj_data">Dia</label><input type="date" id="dj_data" value="${dia}" max="${hoje()}" min="${diasAtras(30)}">
+      ${ehHoje ? `<p class="peq">${emJornada ? "🟢 Jornada em andamento" : jornadas.length ? "🏁 Jornada finalizada" : "Jornada ainda não iniciada"}</p>` : ""}
+      ${aviso}${botoes}${form}
+      <h3>Linha do tempo</h3>${linhas ? `<ul class="dj-lista">${linhas}</ul>` : '<p class="peq">Nada registrado neste dia.</p>'}`;
+  }
+  async function carregarDiario() {
+    const dia = S.diarioData || hoje();
+    S.diarioErro = "";
+    if (!online()) { S.diarioErro = "Sem sinal: mostrando só o que está neste celular."; S.diario = null; if (S.tela === "diario") render(); return; }
+    try {
+      const r = await rpc("app_diario", { p_token: token(), p_data: dia });
+      S.diario = { data: dia, eventos: Array.isArray(r && r.eventos) ? r.eventos : [] };
+    } catch (e) {
+      S.diario = null;
+      if (e.message === "sessao_invalida") return sessaoExpirada();
+      S.diarioErro = e.rede ? "Sem sinal: mostrando só o que está neste celular." : "Não foi possível carregar o diário da nuvem. Confirme se a atualização 3 do banco foi instalada.";
+    }
+    if (S.tela === "diario") render();
+  }
+  async function salvarEvento() {
+    const f = S.djForm; if (!f) return;
+    const erros = [], txtEl = $("#dj_txt"), texto = (txtEl ? txtEl.value : "").trim();
+    let odo = null;
+    if (f === "inicio" || f === "fim") {
+      if (!S.veiculo) erros.push("Escolha o caminhão antes (tela inicial → Trocar caminhão).");
+      odo = parseIntBR($("#dj_odo").value);
+      if (odo == null || !Number.isSafeInteger(odo)) erros.push("Informe o odômetro.");
+      else if (S.veiculo && odo < ultimoOdo(S.veiculo) - 1) erros.push(`O odômetro (${fmtInt(odo)}) está menor que o último registrado (${fmtInt(ultimoOdo(S.veiculo))}). Confira.`);
+    }
+    let txt = texto;
+    if (f === "parada") txt = $("#dj_motivo").value + (texto ? ": " + texto : "");
+    if (f === "ocorrencia" && !texto) erros.push("Descreva a ocorrência.");
+    if (erros.length) return msg(erros.map(esc).join("<br>"));
+    const reg = { tipo: f, placa: S.veiculo || null, odometro: odo, texto: txt.slice(0, 300) };
+    try {
+      await idb.put("fila", { id_cliente: uuid(), tipo: "evento", motorista: S.sessao.nome, registrado_em: new Date().toISOString(), placa: reg.placa, reg, erro: null });
+      S.djForm = null; S._fila = await contarFila(); render();
+      sincronizar().then(() => carregarDiario()).catch(() => { });
+    } catch (e) { msg("Não foi possível guardar neste celular. Libere espaço e tente de novo."); }
+  }
   const checklistCfg = () => { const c = S.listas && S.listas.checklist; return c && c.ativo && Array.isArray(c.itens) && c.itens.length ? c : null; };
   function checklistPendente() {
     const c = checklistCfg(); if (!c || !S.veiculo || !S.sessao) return false;
@@ -483,7 +564,7 @@
     return `${barra()}<h1>Olá, ${esc(S.sessao.nome.split(" ")[0])}! 👋</h1><p class="peq">O que você quer registrar?</p>
       ${S.veiculo ? `<div class="card"><b>🚚 ${esc(S.veiculo)}</b><button data-act="trocar-veiculo">Trocar caminhão</button></div>` : ""}
       ${checklistPendente() ? '<div class="aviso">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>' : (checklistCfg() && S.veiculo ? '<p class="peq">✅ Checklist de hoje feito.</p>' : "")}
-      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
+      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="diario">📖<br>Meu diário de bordo</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
   }
   function vVeiculos() {
     const veiculos = (S.listas && S.listas.veiculos) || [];
@@ -603,6 +684,7 @@
   const STATUS = { pendente: "🟡 Aguardando conferência", aprovado: "🟢 Aprovado", rejeitado: "🔴 Devolvido para correção", cancelado: "⚫ Cancelado" };
   function resumo(tipo, r) {
     if (tipo === "local") return `<b>📍 Localização</b><br>${esc(r.cliente)} · precisão ${esc(r.precisao_m)} m`;
+    if (tipo === "evento") return `<b>${esc((DIARIO_TIPOS[r.tipo === "inicio" ? "inicio_jornada" : r.tipo === "fim" ? "fim_jornada" : r.tipo] || ["", r.tipo])[1])}</b><br>${esc(r.placa || "")}${r.texto ? " · " + esc(r.texto) : ""}`;
     if (tipo === "checklist") { const n = (r.itens || []).filter(x => x.status !== "ok").length; return `<b>📝 Checklist do caminhão</b><br>${esc(r.placa || "")} · ${n ? n + " item(ns) com atenção ou problema" : "tudo certo"}`; }
     if (tipo === "manutencao") return `<b>🔧 Manutenção</b><br>${esc(r.placa || "")} · ${esc(CATEGORIAS[r.categoria] || r.categoria)}<br>${esc(CRITICIDADES[r.criticidade] || r.criticidade)}`;
     const data = dataOperacional(tipo === "abast" ? r.data_abast : r.data_coleta);
@@ -782,7 +864,7 @@
     let campos = S.camposRestaurar;
     if (!campos && S.sessao && S.tela === S.renderTela && S.fase === S.renderFase &&
         S.rascunhoId && S.rascunhoId === S.renderRascunhoId && telasFluxo.includes(S.tela) && S.fase === "form") campos = camposAtuais();
-    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk }[S.tela]
+    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario }[S.tela]
       || (S.tela === "abast" ? (S.fase === "form" ? vAbast : S.fase === "confirmar" ? vConfAbast : vOk)
         : S.tela === "coleta" ? (S.fase === "form" ? vColeta : S.fase === "confirmar" ? vConfColeta : vOk)
         : S.tela === "manutencao" ? (S.fase === "form" ? vManutencao : S.fase === "confirmar" ? vConfManutencao : vOk) : vHome);
@@ -846,6 +928,7 @@
     if (telasFluxo.includes(t)) carregarRascunho(t);
     S._fila = await contarFila();
     if (t === "manutencoes") { await carregarManutencoes(); return; }
+    if (t === "diario") { S.diarioData = hoje(); S.djForm = null; S.diario = null; render(); await carregarDiario(); return; }
     if (t === "meus" || t === "dre" || t === "frota") {
       if (t === "meus" || t === "dre") {
         S.meus = null; S.meusErro = online() ? "Carregando…" : "Sem sinal: não consigo buscar os registros já enviados.";
@@ -1032,6 +1115,9 @@
       if (checklistPendente()) { S.chk = { fotos: {} }; S.tela = "checklist"; }
       render();
     },
+    "dj-abrir"(a) { S.djForm = a.dataset.f; render(); },
+    "dj-cancelar"() { S.djForm = null; render(); },
+    "dj-salvar"() { return salvarEvento(); },
     "abrir-checklist"() { S.chk = { fotos: {} }; S.tela = "checklist"; render(); },
     "ck-todos-ok"() { document.querySelectorAll(".ck-item").forEach(el => { const i = el.dataset.i; if (!document.querySelector(`input[name="ck_s_${i}"]:checked`)) document.querySelector(`input[name="ck_s_${i}"][value="ok"]`).checked = true; }); },
     "ck-salvar"() { return salvarChecklist(); },
@@ -1171,6 +1257,7 @@
       finally { S.anexoCarregando = false; el.value = ""; el.disabled = false; const lista = $("#ma_anexos"); if (lista) lista.innerHTML = listarAnexos(); guardarContexto(true); }
       return;
     }
+    if (el.id === "dj_data") { S.diarioData = el.value || hoje(); S.djForm = null; S.diario = null; render(); carregarDiario(); return; }
     if (el.name && el.name.startsWith("ck_s_")) {
       const i = el.name.slice(5), det = $("#ck_d_" + i); if (det) det.style.display = el.value === "ok" ? "none" : "";
       const pw = $("#ck_pw_" + i); if (pw) pw.style.display = el.value === "problema" ? "" : "none";
@@ -1210,7 +1297,8 @@
   setInterval(() => { if (S.sessao && S.filaN && online()) sincronizar(); }, 30000);
 
   // ============================ início ============================
-  const CSS_EXTRA = `.ckops{display:grid;gap:.4rem;margin:.5rem 0}.ckop{display:flex;align-items:center;gap:.6rem;min-height:48px;padding:.5rem .8rem;border:2px solid var(--borda,#c9ced3);border-radius:12px;cursor:pointer}
+  const CSS_EXTRA = `.dj-lista{list-style:none;margin:0;padding:0}.dj-item{display:flex;gap:.7rem;padding:.6rem 0;border-bottom:1px solid var(--borda,#d6dae0)}.dj-h{font-weight:800;min-width:3.2rem}.dj-c{flex:1}
+.ckops{display:grid;gap:.4rem;margin:.5rem 0}.ckop{display:flex;align-items:center;gap:.6rem;min-height:48px;padding:.5rem .8rem;border:2px solid var(--borda,#c9ced3);border-radius:12px;cursor:pointer}
 .ckop input{width:22px;height:22px;flex:none}.ckop:has(input:checked){border-width:3px}.ck-ok:has(input:checked){background:#e5f6ec;border-color:#1f7a4d}.ck-atencao:has(input:checked){background:#fff6df;border-color:#b7791f}.ck-problema:has(input:checked){background:#fde8e8;border-color:#c0392b}
 `+`#btn_salvar{background:#1f7a4d!important;border-color:#1f7a4d!important;color:#fff!important}
 #btn_salvar:disabled{background:#c9ced3!important;border-color:#c9ced3!important;color:#6b7280!important;cursor:not-allowed}
