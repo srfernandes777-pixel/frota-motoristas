@@ -666,3 +666,17 @@ test("desempenho: metas previstas x realizadas e uso sem sinal", async () => {
   await api.carregarDesempenho();
   assert.ok(api.S.desemp);
 });
+
+test("privacidade abre antes do login, volta ao login e avisa pouco espaço e nova versão", async () => {
+  const { api, element } = app();
+  api.S.sessao = null; api.S.tela = "login";
+  await api.acoes["ver-privacidade"]();
+  assert.match(element("#app").innerHTML, /LGPD/);
+  assert.match(element("#app").innerHTML, /não usa a localização em segundo plano/);
+  api.acoes["ir-voltar"]();
+  assert.equal(api.S.tela, "login");
+  api.S.sessao = { nome: "Ana", token: "t" }; api.S.tela = "home"; api.S.espacoBaixo = true; api.S.espacoLivreMB = 40; api.S.novaVersao = true;
+  api.render();
+  const h = element("#app").innerHTML;
+  assert.match(h, /Pouco espaço livre/); assert.match(h, /Recarregar agora/); assert.match(h, /Tamanho da letra/);
+});
