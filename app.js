@@ -412,43 +412,7 @@
     return `<label>${rotulo}</label><select id="${id}" data-act="outro" data-alvo="${id}_txt"><option value="">— selecione —</option>${lista.map(x => `<option value="${esc(x)}" ${x === atual ? "selected" : ""}>${esc(x)}</option>`).join("")}<option value="${OUTRO}" ${outro ? "selected" : ""}>➕ Outro (digitar)</option></select>
       <input id="${id}_txt" placeholder="${txtRotulo}" value="${outro ? esc(atual) : ""}" style="margin-top:.5rem;${outro ? "" : "display:none"}">`;
   }
-  const APP_VERSAO = "v25";
-  const ICONES = {
-    fuel: "M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M6 8h6M14 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3",
-    box: "M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8",
-    wrench: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
-    users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
-    book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z",
-    chart: "M18 20V10M12 20V4M6 20v-6",
-    truck: "M1 3h15v13H1zM16 8h4l3 3v5h-7zM5.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM18.5 21a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
-    heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1.1L12 21l7.8-7.5 1-1.1a5.5 5.5 0 0 0 0-7.8zM6 12h3l2-3 3 6 2-3h2",
-    home: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10",
-    clip: "M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 2h6v4H9zM9 12h6M9 16h6",
-    user: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
-    chev: "M9 6l6 6-6 6",
-    trend: "M23 6l-9.5 9.5-5-5L1 18M17 6h6v6",
-    check: "M20 6L9 17l-5-5",
-    sync: "M21 12a9 9 0 0 1-15.5 6.2M3 12A9 9 0 0 1 18.5 5.8M18 2v4h-4M6 22v-4h4",
-    cloud: "M18 10a6 6 0 0 0-11.6-1.5A4.5 4.5 0 0 0 7 17.5h11a3.75 3.75 0 0 0 0-7.5z",
-    sun: "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
-  };
-  const ico = (n, tam) => `<svg class="ic" width="${tam || 24}" height="${tam || 24}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICONES[n]}"/></svg>`;
-  const HEROI = `<svg class="hero-ilu" viewBox="0 0 320 150" aria-hidden="true" preserveAspectRatio="xMaxYMax slice">
-    <defs><linearGradient id="gc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb84d"/><stop offset="1" stop-color="#ff7a3d" stop-opacity="0"/></linearGradient></defs>
-    <circle class="hero-sol" cx="248" cy="82" r="34" fill="url(#gc)"/>
-    <path d="M0 118 L90 96 L160 110 L230 92 L320 112 L320 150 L0 150Z" fill="#0b4d2e" opacity=".55"/>
-    <path d="M0 132 L320 120 L320 150 L0 150Z" fill="#06361f" opacity=".85"/>
-    <g class="hero-estrada" stroke="#e8f5ee" stroke-width="3" stroke-linecap="round" opacity=".7"><path d="M10 141h26M62 140h26M114 139h26M166 138h26M218 137h26M270 136h26"/></g>
-    <g transform="translate(150 78)"><g class="hero-caminhao"><rect x="0" y="6" width="92" height="42" rx="5" fill="#f4f7f5"/><rect x="4" y="12" width="84" height="3" fill="#cdd7d1"/><path d="M92 18h20l12 14v16H92z" fill="#ffffff"/><path d="M99 22h12l8 10H99z" fill="#7fc7a0"/><rect x="0" y="46" width="124" height="6" rx="2" fill="#1f7a4d"/><circle cx="20" cy="54" r="8" fill="#10281c"/><circle cx="20" cy="54" r="3.4" fill="#cfd8d2"/><circle cx="46" cy="54" r="8" fill="#10281c"/><circle cx="46" cy="54" r="3.4" fill="#cfd8d2"/><circle cx="106" cy="54" r="8" fill="#10281c"/><circle cx="106" cy="54" r="3.4" fill="#cfd8d2"/></g></g>
-  </svg>`;
-  const LOGOTRUCK = `<svg class="logo-truck" viewBox="0 0 64 36" aria-hidden="true"><g fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h14M0 18h12M4 24h10"/><path d="M20 8h24v18H20zM44 13h9l6 7v6H44z"/><circle cx="29" cy="28" r="3.2" fill="#fff"/><circle cx="52" cy="28" r="3.2" fill="#fff"/></g></svg>`;
-  const tile = (i, act, t, icone, rot) => `<button class="tile anim" style="--i:${i}" data-act="${act}" ${t ? `data-t="${t}"` : ""}>${ico(icone, 30)}<span class="tile-t">${rot}</span><span class="tile-seta">${ico("chev", 18)}</span></button>`;
-  const cartaoLink = (i, t, icone, rot, sub) => `<button class="clink anim" style="--i:${i}" data-act="ir" data-t="${t}"><span class="clink-i">${ico(icone, 30)}</span><span class="clink-x"><b>${rot}</b><small>${sub}</small></span><span class="clink-s">${ico("chev", 20)}</span></button>`;
-  function navInferior(ativo) {
-    const it = (t, ic, r) => `<button class="nav-i ${ativo === t ? "on" : ""}" data-act="ir" data-t="${t}" ${ativo === t ? 'aria-current="page"' : ""}>${ico(ic, 26)}<span>${r}</span></button>`;
-    return `<nav class="nav-inf" aria-label="Menu principal">${it("home", "home", "Início")}${it("meus", "clip", "Registros")}${it("dre", "chart", "Painel")}${it("perfil", "user", "Perfil")}</nav>`;
-  }
-  const TELAS_NAV = ["home", "meus", "dre", "perfil"];
+  const APP_VERSAO = "v24";
   async function verificarEspaco() {  // avisa antes de faltar espaço para guardar registros e fotos offline
     try {
       if (!navigator.storage || !navigator.storage.estimate) return;
@@ -459,17 +423,6 @@
   }
   const avisoEspaco = () => S.espacoBaixo ? `<div class="aviso">💾 Pouco espaço livre neste celular (cerca de ${S.espacoLivreMB} MB). Apague fotos, vídeos ou apps que não usa para não perder registros feitos sem sinal.</div>` : "";
   const avisoVersao = () => S.novaVersao ? '<div class="aviso">🔄 O app foi atualizado. <button data-act="atualizar-app">Recarregar agora</button></div>' : "";
-  function vPerfil() {
-    const escuro = document.documentElement.dataset.tema === "escuro", f = document.documentElement.dataset.fonte || "normal";
-    return `${barra({ home: true })}<header class="hero hero-peq"><div class="hero-saud"><h1>${esc(S.sessao.nome)}</h1><p>Seu perfil neste celular</p></div></header>
-      <div class="home-corpo">
-      <div class="card anim" style="--i:0"><b>🚚 Caminhão</b><br>${S.veiculo ? esc(S.veiculo) : "Nenhum escolhido"}<div style="height:.5rem"></div><button data-act="trocar-veiculo">Trocar caminhão</button></div>
-      <div class="card anim" style="--i:1"><b>🎨 Aparência</b><div style="height:.5rem"></div><button data-act="tema">${escuro ? "☀️ Usar tema claro" : "🌙 Usar tema escuro"}</button>
-        <p class="peq">Tamanho da letra</p><div class="linha" role="group" aria-label="Tamanho da letra"><button class="${f === "normal" ? "pri" : ""}" data-act="fonte" data-n="normal" aria-label="Letra normal">A</button><button class="${f === "grande" ? "pri" : ""}" data-act="fonte" data-n="grande" aria-label="Letra grande" style="font-size:1.25rem">A</button><button class="${f === "maior" ? "pri" : ""}" data-act="fonte" data-n="maior" aria-label="Letra maior" style="font-size:1.5rem">A</button></div></div>
-      <div class="card anim" style="--i:2"><b>🔒 Privacidade</b><br><span class="peq">O que é guardado e como pedir correção ou exclusão.</span><div style="height:.5rem"></div><button data-act="ver-privacidade">Privacidade e seus dados</button></div>
-      <div class="card anim" style="--i:3"><button class="perigo" data-act="trocar">Sair / trocar de motorista</button></div>
-      <p class="peq" style="text-align:center">Versão do app: ${APP_VERSAO}</p></div>${navInferior("perfil")}`;
-  }
   function vPrivacidade() {
     return `<button data-act="ir-voltar" style="width:auto;min-height:2.6rem">← Voltar</button><h2>🔒 Privacidade e seus dados</h2>
       <div class="card"><b>Quem cuida dos dados</b><br>A sua empresa. O app só envia os registros para a conta dela.</div>
@@ -481,16 +434,15 @@
       <div class="card"><b>Seus direitos</b><br>Você pode pedir à empresa para ver, corrigir ou apagar seus dados, nos termos da LGPD (Lei 13.709/2018). Fale com o responsável pela frota.</div>
       <p class="peq">Versão do app: ${APP_VERSAO}</p>`;
   }
-  function barra(op) {
-    const home = op && op.home;
+  function barra() {
     const chip = online() ? '<span class="chip ok">● online</span>' : '<span class="chip off">● sem sinal</span>';
     const n = S.filaN;
     const comErro = (S._fila || []).filter(i => i.motorista === S.sessao.nome && i.erro);
     const msgEnvio = S.syncMsg ? `<div class="${S.syncMsg.c}">${esc(S.syncMsg.t)}</div>` : "";
     const msgErroFila = comErro.length && !(S.syncMsg && S.syncMsg.c === "erro")
       ? `<div class="erro">⚠️ ${comErro.length} registro(s) não aceito(s) pelo servidor: ${esc(comErro[0].erro)}<br>Consulte <b>Meus registros</b> ou <b>Manutenção</b> e avise o responsável se necessário. Toque em <b>Enviar agora</b> para tentar de novo.</div>` : "";
-    return avisoVersao() + (home ? "" : `<div class="barra"><div>👤 <b>${esc(S.sessao.nome)}</b>${chip}</div><button data-act="trocar">Trocar</button></div>`) + `<div id="erro-contexto" class="${S.erroContexto ? "erro" : ""}" role="alert">${esc(S.erroContexto || "")}</div>` +
-      avisoEspaco() + (n && !home ? `<div class="aviso">📥 ${n} registro(s) aguardando envio.${online() ? ' <button data-act="sincronizar">Enviar agora</button>' : " Serão enviados quando houver sinal."}</div>` : "") + msgEnvio + msgErroFila;
+    return avisoVersao() + `<div class="barra"><div>👤 <b>${esc(S.sessao.nome)}</b>${chip}</div><button data-act="trocar">Trocar</button></div><div id="erro-contexto" class="${S.erroContexto ? "erro" : ""}" role="alert">${esc(S.erroContexto || "")}</div>` +
+      avisoEspaco() + (n ? `<div class="aviso">📥 ${n} registro(s) aguardando envio.${online() ? ' <button data-act="sincronizar">Enviar agora</button>' : " Serão enviados quando houver sinal."}</div>` : "") + msgEnvio + msgErroFila;
   }
   function vLogin() {
     return `<h1>🚛 Registros da Frota</h1>${avisoTroca()}${S.aviso ? `<div class="aviso">${esc(S.aviso)}</div>` : ""}
@@ -524,7 +476,7 @@
   const barraMeta = (rotulo, real, meta, unid, minimo) => {
     const pct = meta > 0 ? Math.min(100, Math.round(real / meta * 100)) : 0, bom = minimo ? real >= meta : real >= meta;
     return `<div class="card"><b>${rotulo}</b><br>Previsto: ${fmtInt(meta)} ${unid} · Realizado: ${fmtInt(real)} ${unid} (${meta > 0 ? Math.round(real / meta * 100) : 0}%)
-      <div style="background:#d6dae0;border-radius:8px;height:14px;margin-top:.4rem" role="img" aria-label="${pct}% da meta"><div class="fill" style="width:${pct}%;height:14px;border-radius:8px;background:${bom ? "#1f7a4d" : "#b7791f"}"></div></div></div>`;
+      <div style="background:#d6dae0;border-radius:8px;height:14px;margin-top:.4rem" role="img" aria-label="${pct}% da meta"><div style="width:${pct}%;height:14px;border-radius:8px;background:${bom ? "#1f7a4d" : "#b7791f"}"></div></div></div>`;
   };
   function vDesempenho() {
     const d = S.desemp, nivel = S.deNivel || "mes";
@@ -725,26 +677,13 @@
       <button class="pri" data-act="ir" data-t="home">🏠 Ir para o início</button>`;
   }
   function vHome() {
-    const nome = esc(S.sessao.nome.split(" ")[0]), on = online(), n = S.filaN || 0;
-    const hero = `<header class="hero"><div class="hero-topo"><div class="hero-logo">${LOGOTRUCK}<span>FROTA DE<br><b>MOTORISTAS</b></span></div></div>${HEROI}
-      <div class="hero-saud"><h1>Olá, ${nome}! <span class="aceno" aria-hidden="true">👋</span></h1><p>Tenha um ótimo trabalho hoje!</p></div></header>`;
-    const veic = S.veiculo
-      ? `<div class="vcard anim" style="--i:0"><span class="vcard-i">${ico("truck", 30)}</span><div class="vcard-x"><small>Meu caminhão</small><b>${esc(S.veiculo)}</b><span class="vcard-ok">${ico("check", 14)} Veículo selecionado</span></div>
-          <div class="vcard-b"><button class="pilula" data-act="ir" data-t="saude">Detalhes ${ico("chev", 16)}</button><button class="link" data-act="trocar-veiculo">Trocar caminhão</button></div></div>`
-      : `<div class="vcard anim" style="--i:0"><span class="vcard-i">${ico("truck", 34)}</span><div class="vcard-x"><small>Meu caminhão</small><b>Nenhum escolhido</b></div><div class="vcard-b"><button class="pilula" data-act="trocar-veiculo">Escolher ${ico("chev", 16)}</button></div></div>`;
-    const status = n
-      ? `<div class="stat sync anim" style="--i:1"><span class="stat-i ${S.sync ? "gira" : ""}">${ico(S.sync ? "sync" : "cloud", 30)}</span><div class="stat-x"><b>${S.sync ? "Sincronização em andamento…" : "Registros aguardando envio"}</b><small>${n} registro(s) aguardando envio${on ? "" : " · sem sinal"}</small></div>${on ? '<button class="pilula esc" data-act="sincronizar">Enviar agora</button>' : ""}</div>`
-      : on ? `<div class="stat ok anim" style="--i:1"><span class="stat-i">${ico("check", 28)}</span><div class="stat-x"><b>Tudo certo!</b><small>Você está online e seus registros serão sincronizados.</small></div><span class="sinal" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>`
-      : `<div class="stat off anim" style="--i:1"><span class="stat-i">${ico("cloud", 28)}</span><div class="stat-x"><b>Sem sinal</b><small>Seus registros ficam guardados no celular e serão enviados depois.</small></div></div>`;
-    const alertaSaude = S.saude && S.saude.placa === S.veiculo && S.saude.situacao === "atencao"
-      ? `<div class="aviso anim" style="--i:2">⚠️ Este caminhão tem alertas de manutenção.<br><button data-act="ir" data-t="saude">Ver saúde do caminhão</button></div>` : "";
-    const chk = checklistPendente()
-      ? `<div class="aviso anim" style="--i:2">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>`
-      : (checklistCfg() && S.veiculo ? '<p class="peq chk-ok">✅ Checklist de hoje feito.</p>' : "");
-    return `${barra({ home: true })}${hero}<div class="home-corpo">${veic}${status}${alertaSaude}${chk}
-      <div class="sec-t"><span>O que deseja fazer?</span><small>${ico("trend", 16)} Acesso rápido</small></div>
-      <div class="tiles">${tile(3, "ir", "abast", "fuel", "Abastecimento")}${tile(4, "ir", "coleta", "box", "Coletas")}${tile(5, "ir", "manutencao", "wrench", "Manutenção")}${tile(6, "ir", "clientes", "users", "Clientes")}${tile(7, "ir", "meus", "book", "Meus registros")}${tile(8, "ir", "dre", "chart", "Meu painel")}</div>
-      <div class="clinks">${cartaoLink(9, "frota", "truck", "Registros da Frota", "Informações da frota")}${cartaoLink(10, "saude", "heart", "Saúde do Caminhão", "Condição do veículo")}${cartaoLink(11, "diario", "book", "Meu diário de bordo", "Linha do tempo do dia")}${cartaoLink(12, "desempenho", "trend", "Meu desempenho", "Metas e resultados")}</div></div>${navInferior("home")}`;
+    return `${barra()}<h1>Olá, ${esc(S.sessao.nome.split(" ")[0])}! 👋</h1><p class="peq">O que você quer registrar?</p>
+      ${S.veiculo ? `<div class="card"><b>🚚 ${esc(S.veiculo)}</b><button data-act="trocar-veiculo">Trocar caminhão</button></div>` : ""}
+      ${S.saude && S.saude.placa === S.veiculo && S.saude.situacao === "atencao" ? '<div class="aviso">⚠️ Este caminhão tem alertas de manutenção.<br><button data-act="ir" data-t="saude">Ver saúde do caminhão</button></div>' : ""}
+      ${checklistPendente() ? '<div class="aviso">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>' : (checklistCfg() && S.veiculo ? '<p class="peq">✅ Checklist de hoje feito.</p>' : "")}
+      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" data-act="ir" data-t="diario">📖<br>Meu diário de bordo</button><button class="pri" data-act="ir" data-t="saude">🩺<br>Saúde do caminhão</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="desempenho">📈<br>Meu desempenho</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>
+      <div class="linha" style="margin-top:.8rem" role="group" aria-label="Tamanho da letra"><button data-act="fonte" data-n="normal" aria-label="Letra normal">A</button><button data-act="fonte" data-n="grande" aria-label="Letra grande" style="font-size:1.25rem">A</button><button data-act="fonte" data-n="maior" aria-label="Letra maior" style="font-size:1.5rem">A</button></div>
+      <p class="peq"><a href="#" data-act="ver-privacidade">🔒 Privacidade e seus dados</a> · Versão ${APP_VERSAO}</p>`;
   }
   function vVeiculos() {
     const veiculos = (S.listas && S.listas.veiculos) || [];
@@ -1044,16 +983,11 @@
     let campos = S.camposRestaurar;
     if (!campos && S.sessao && S.tela === S.renderTela && S.fase === S.renderFase &&
         S.rascunhoId && S.rascunhoId === S.renderRascunhoId && telasFluxo.includes(S.tela) && S.fase === "form") campos = camposAtuais();
-    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario, saude: vSaude, desempenho: vDesempenho, privacidade: vPrivacidade, perfil: vPerfil }[S.tela]
+    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario, saude: vSaude, desempenho: vDesempenho, privacidade: vPrivacidade }[S.tela]
       || (S.tela === "abast" ? (S.fase === "form" ? vAbast : S.fase === "confirmar" ? vConfAbast : vOk)
         : S.tela === "coleta" ? (S.fase === "form" ? vColeta : S.fase === "confirmar" ? vConfColeta : vOk)
         : S.tela === "manutencao" ? (S.fase === "form" ? vManutencao : S.fase === "confirmar" ? vConfManutencao : vOk) : vHome);
-    const entrando = S.tela !== S.renderTela;
-    if (app().classList) app().classList.toggle("entrando", entrando);
-    if (document.body && document.body.dataset) document.body.dataset.nav = TELAS_NAV.includes(S.tela) && S.sessao ? "1" : "";
-    let html = v();
-    if (S.sessao && (S.tela === "meus" || S.tela === "dre")) html += navInferior(S.tela);
-    app().innerHTML = html; aplicarMascaras(app()); ["ab", "co", "ma"].forEach(pintarFotos);
+    app().innerHTML = v(); aplicarMascaras(app()); ["ab", "co", "ma"].forEach(pintarFotos);
     if (campos) aplicarCampos(campos);
     S.camposRestaurar = null;
     guardarContexto(true);
@@ -1304,7 +1238,6 @@
       render();
       carregarSaude(true);
     },
-    tema() { const t = $("#tema"); if (t) t.click(); render(); },
     "ver-privacidade"() { S.telaAntes = S.tela; S.tela = "privacidade"; render(); },
     "ir-voltar"() { S.tela = S.telaAntes || (S.sessao ? "home" : "login"); S.telaAntes = null; render(); },
     "atualizar-app"() { try { capturarRascunho(); } catch (e) { /* sem rascunho */ } location.reload(); },
@@ -1546,13 +1479,6 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   }
   async function iniciar() {
     aplicarFonte(); verificarEspaco();
-    document.addEventListener("pointerdown", ev => {  // onda de toque nos botões principais
-      const b = ev.target.closest && ev.target.closest(".tile,.clink,.pilula,button.pri,.nav-i");
-      if (!b || b.disabled) return;
-      const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), o = document.createElement("span");
-      o.className = "onda"; o.style.cssText = `width:${d}px;height:${d}px;left:${ev.clientX - r.left - d / 2}px;top:${ev.clientY - r.top - d / 2}px`;
-      b.appendChild(o); setTimeout(() => o.remove(), 650);
-    }, { passive: true });
     document.head.appendChild(Object.assign(document.createElement("style"), { textContent: CSS_EXTRA }));
     const tema = $("#tema"), preferencia = window.matchMedia("(prefers-color-scheme: dark)");
     function aplicarTema() {

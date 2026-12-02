@@ -678,7 +678,5 @@ test("privacidade abre antes do login, volta ao login e avisa pouco espaço e no
   api.S.sessao = { nome: "Ana", token: "t" }; api.S.tela = "home"; api.S.espacoBaixo = true; api.S.espacoLivreMB = 40; api.S.novaVersao = true;
   api.render();
   const h = element("#app").innerHTML;
-  assert.match(h, /Pouco espaço livre/); assert.match(h, /Recarregar agora/); assert.match(h, /Acesso rápido/);
-  api.S.tela = "perfil"; api.render();
-  assert.match(element("#app").innerHTML, /Tamanho da letra/); assert.match(element("#app").innerHTML, /nav-inf/);
+  assert.match(h, /Pouco espaço livre/); assert.match(h, /Recarregar agora/); assert.match(h, /Tamanho da letra/);
 });
