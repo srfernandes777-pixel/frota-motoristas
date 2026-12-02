@@ -4,6 +4,17 @@
   const TARAS = { 20: 1.8, 60: 3.5, 200: 8.5 };
   const MAX_SALTO = 3000, DIAS_ATRAS = 7, MAX_FOTOS = 5, OUTRO = "__outro__";
   const CATEGORIAS = { hidraulico_compactador: "Sistema Hidráulico e Compactador", freios_suspensao: "Freios e Suspensão", pneus_rodas: "Pneus e Rodas", motor_transmissao: "Motor e Transmissão", eletrico_iluminacao: "Sistema Elétrico e Iluminação", carroceria_seguranca: "Carroceria e Segurança" };
+  const CHECK_STATUS = { ok: "✅ Tudo certo", atencao: "⚠️ Precisa de atenção", problema: "🔴 Problema identificado" };
+  const MAX_FOTOS_ITEM = 3;
+  function categoriaDoItem(nome) {  // liga o item do checklist ao sistema do relato de manutenção
+    const t = String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    if (/pneu|calibra|roda/.test(t)) return "pneus_rodas";
+    if (/freio|suspens/.test(t)) return "freios_suspensao";
+    if (/far[oó]|lanterna|seta|luz|eletric|bateria/.test(t)) return "eletrico_iluminacao";
+    if (/oleo|motor|agua|arrefec|transmiss|embreag/.test(t)) return "motor_transmissao";
+    if (/vazament|hidraul|compact/.test(t)) return "hidraulico_compactador";
+    return "carroceria_seguranca";
+  }
   const CRITICIDADES = { leve: "🟢 Leve / Pode rodar", atencao: "🟡 Atenção / Agendar", critico: "🔴 Crítico / Parar veículo" };
   const $ = (s, r) => (r || document).querySelector(s);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -99,6 +110,7 @@
   const MSG = { sessao_invalida: "Sua sessão expirou. Entre de novo.", dados_invalidos: "O servidor não aceitou os dados. Confira os valores.",
     foto_grande: "A foto é grande demais.", nao_alteravel: "Este registro já foi aprovado ou cancelado e não pode mais ser alterado.",
     veiculo_nao_cadastrado: "O veículo não está mais cadastrado. Avise o responsável para revisar o cadastro antes de reenviar.",
+    data_invalida: "A data do registro está errada. Confira a data e a hora do celular.",
     id_cliente_em_uso: "Este identificador de relato já está em uso. Avise o responsável." };
   const msgErro = e => e.rede ? "Sem sinal no momento." : (MSG[e.message] || ("Erro no servidor: " + e.message));
 
@@ -268,6 +280,7 @@
         try {
           const regEnv = Object.assign({}, it.reg, { id_cliente: it.id_cliente, registrado_em: it.registrado_em });
           let resp; if (it.tipo === "manutencao") resp = await enviarManutencao(it);
+          else if (it.tipo === "checklist") resp = await rpc("app_enviar_checklist", { p_token: token(), p_reg: regEnv });
           else if (it.tipo === "local") resp = await rpc("app_enviar_local", { p_token: token(), p_reg: regEnv });
           else resp = await rpc("app_enviar", { p_token: token(), p_tabela: it.tipo, p_reg: regEnv, p_foto: null, p_fotos: it.fotos || (it.foto ? [it.foto] : []) });
           S.protocolos[it.id_cliente] = resp && resp.duplicado ? "dup" : resp && resp.id != null ? resp.id : "dup"; await idb.del("fila", it.id_cliente); enviados++;
@@ -432,9 +445,44 @@
     const p = window.Conexao && window.Conexao.pendente();
     return p ? `<div class="aviso">Chegou um link da empresa <b>${esc(p.nome || new URL(p.url).host)}</b>. Quer trocar para ela?<br><button class="pri" data-act="aceitar-troca">Trocar de empresa</button><button data-act="recusar-troca">Continuar nesta</button></div>` : "";
   }
+  const checklistCfg = () => { const c = S.listas && S.listas.checklist; return c && c.ativo && Array.isArray(c.itens) && c.itens.length ? c : null; };
+  function checklistPendente() {
+    const c = checklistCfg(); if (!c || !S.veiculo || !S.sessao) return false;
+    if ((c.feitos_hoje || []).includes(S.veiculo)) return false;
+    return !(S._fila || []).some(i => i.tipo === "checklist" && i.motorista === S.sessao.nome && i.placa === S.veiculo && i.reg && i.reg.data === hoje());
+  }
+  const radiosItem = i => Object.entries(CHECK_STATUS).map(([v, t]) => `<label class="ckop ck-${v}"><input type="radio" name="ck_s_${i}" value="${v}"><span>${t}</span></label>`).join("");
+  function vChecklist() {
+    const c = checklistCfg(), itens = c ? c.itens : [];
+    if (!c) return `${topo("📝 Checklist do dia")}<div class="info">O checklist não está ativo. <button data-act="ir" data-t="home">Voltar ao início</button></div>`;
+    const blocos = itens.map((it, i) => `<div class="card ck-item" data-i="${i}"><b>${i + 1}. ${esc(it.nome)}</b>
+      <div class="ckops">${radiosItem(i)}</div>
+      <div class="ck-det" id="ck_d_${i}" style="display:none">
+        <label for="ck_o_${i}">O que você viu? (obrigatório)</label><textarea id="ck_o_${i}" maxlength="500" rows="2"></textarea>
+        <label class="chk ck-impede" id="ck_pw_${i}" style="display:none"><input type="checkbox" id="ck_p_${i}"> Impede o caminhão de rodar</label>
+        <div class="linha"><button data-act="foto" data-alvo="ck_c_${i}">📷 Foto</button><button data-act="foto" data-alvo="ck_g_${i}">🖼️ Galeria</button></div>
+        <input type="file" id="ck_c_${i}" accept="image/jpeg,image/png,image/webp" capture="environment" hidden><input type="file" id="ck_g_${i}" accept="image/jpeg,image/png,image/webp" multiple hidden>
+        <div id="ck_fl_${i}"></div></div></div>`).join("");
+    return `${topo("📝 Checklist do dia")}<div class="card"><b>Caminhão:</b> ${esc(S.veiculo)}<br><span class="peq">Confira o veículo antes de sair. Leva 1 minuto.</span></div>
+      <label for="ck_odo">Odômetro (km)</label><input id="ck_odo" data-mask="int" inputmode="numeric">
+      <button data-act="ck-todos-ok" style="margin:.6rem 0">✅ Marcar tudo certo nos que faltam</button>
+      ${blocos}
+      <div id="ck_hw" style="display:none"><label for="ck_hor">Horímetro (horas) — necessário para abrir o relato de manutenção</label><input id="ck_hor" data-mask="dec"></div>
+      <label for="ck_obs">Observação geral (opcional)</label><textarea id="ck_obs" maxlength="500" rows="2"></textarea>
+      <div id="msg" role="alert"></div><button class="pri" data-act="ck-salvar" id="ck_btn">✅ Concluir checklist</button>
+      <div style="height:.6rem"></div><button data-act="ir" data-t="home">Fazer depois</button>`;
+  }
+  function vChecklistOk() {
+    const r = S.chkOk || { res: "ok", relatos: 0 };
+    const t = r.res === "problema" ? ["🔴 Problema registrado", "erro"] : r.res === "atencao" ? ["⚠️ Registrado com itens de atenção", "aviso"] : ["✅ Tudo certo! Bom trabalho.", "ok-grande"];
+    return `${barra()}<div class="${t[1]}"><h2>${t[0]}</h2><p>Checklist do caminhão <b>${esc(r.placa || S.veiculo)}</b> registrado${S.okMsg ? " — " + esc(S.okMsg) : ""}.</p>
+      ${r.relatos ? `<p>${r.relatos} relato(s) de manutenção foram abertos automaticamente. Acompanhe em <b>Manutenção</b>.</p>` : ""}</div>
+      <button class="pri" data-act="ir" data-t="home">🏠 Ir para o início</button>`;
+  }
   function vHome() {
     return `${barra()}<h1>Olá, ${esc(S.sessao.nome.split(" ")[0])}! 👋</h1><p class="peq">O que você quer registrar?</p>
       ${S.veiculo ? `<div class="card"><b>🚚 ${esc(S.veiculo)}</b><button data-act="trocar-veiculo">Trocar caminhão</button></div>` : ""}
+      ${checklistPendente() ? '<div class="aviso">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>' : (checklistCfg() && S.veiculo ? '<p class="peq">✅ Checklist de hoje feito.</p>' : "")}
       <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
   }
   function vVeiculos() {
@@ -555,6 +603,7 @@
   const STATUS = { pendente: "🟡 Aguardando conferência", aprovado: "🟢 Aprovado", rejeitado: "🔴 Devolvido para correção", cancelado: "⚫ Cancelado" };
   function resumo(tipo, r) {
     if (tipo === "local") return `<b>📍 Localização</b><br>${esc(r.cliente)} · precisão ${esc(r.precisao_m)} m`;
+    if (tipo === "checklist") { const n = (r.itens || []).filter(x => x.status !== "ok").length; return `<b>📝 Checklist do caminhão</b><br>${esc(r.placa || "")} · ${n ? n + " item(ns) com atenção ou problema" : "tudo certo"}`; }
     if (tipo === "manutencao") return `<b>🔧 Manutenção</b><br>${esc(r.placa || "")} · ${esc(CATEGORIAS[r.categoria] || r.categoria)}<br>${esc(CRITICIDADES[r.criticidade] || r.criticidade)}`;
     const data = dataOperacional(tipo === "abast" ? r.data_abast : r.data_coleta);
     const dataExibida = data ? brData(data) : "Data ausente ou inválida";
@@ -733,7 +782,7 @@
     let campos = S.camposRestaurar;
     if (!campos && S.sessao && S.tela === S.renderTela && S.fase === S.renderFase &&
         S.rascunhoId && S.rascunhoId === S.renderRascunhoId && telasFluxo.includes(S.tela) && S.fase === "form") campos = camposAtuais();
-    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes }[S.tela]
+    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk }[S.tela]
       || (S.tela === "abast" ? (S.fase === "form" ? vAbast : S.fase === "confirmar" ? vConfAbast : vOk)
         : S.tela === "coleta" ? (S.fase === "form" ? vColeta : S.fase === "confirmar" ? vConfColeta : vOk)
         : S.tela === "manutencao" ? (S.fase === "form" ? vManutencao : S.fase === "confirmar" ? vConfManutencao : vOk) : vHome);
@@ -909,6 +958,49 @@
       if (S.sessao) { if (S.rascunhos) delete S.rascunhos[chaveRascunho("manutencao")]; S.fase = "ok"; render(); }
     } catch (e) { btn.disabled = false; msg("Não foi possível guardar o relato no celular. Libere espaço e tente novamente. " + esc(e.message || "")); }
   }
+  function pintarFotosItem(i) {
+    const el = $("#ck_fl_" + i); if (!el) return;
+    const f = (S.chk && S.chk.fotos[i]) || [];
+    el.innerHTML = f.map((a, k) => `<div class="card">📷 ${esc(a.nome)} <button data-act="ck-rm-foto" data-i="${i}" data-k="${k}">Remover</button></div>`).join("");
+  }
+  async function salvarChecklist() {
+    const c = checklistCfg(); if (!c || !S.chk) return;
+    const btn = $("#ck_btn"), erros = [], itens = [];
+    const odo = parseIntBR($("#ck_odo").value), hor = $("#ck_hor") ? parseNum($("#ck_hor").value) : null;
+    if (odo == null || !Number.isSafeInteger(odo) || odo < 0) erros.push("Informe o odômetro.");
+    else if (odo < ultimoOdo(S.veiculo) - 1) erros.push(`O odômetro (${fmtInt(odo)}) está menor que o último registrado (${fmtInt(ultimoOdo(S.veiculo))}). Confira.`);
+    let temProblema = false;
+    c.itens.forEach((it, i) => {
+      const sel = document.querySelector(`input[name="ck_s_${i}"]:checked`), obs = ($("#ck_o_" + i).value || "").trim();
+      if (!sel) { erros.push(`Marque a situação de: ${it.nome}.`); return; }
+      if (sel.value !== "ok" && !obs) erros.push(`Descreva o que viu em: ${it.nome}.`);
+      if (sel.value === "problema") temProblema = true;
+      itens.push({ id: it.id, nome: it.nome, status: sel.value, obs: sel.value === "ok" ? "" : obs, impede: sel.value === "problema" && $("#ck_p_" + i).checked, i });
+    });
+    if (temProblema && (hor == null || !Number.isFinite(hor))) erros.push("Informe o horímetro para abrir o relato de manutenção.");
+    if (erros.length) return msg(erros.slice(0, 6).map(esc).join("<br>") + (erros.length > 6 ? `<br>… e mais ${erros.length - 6}.` : ""));
+    btn.disabled = true;
+    const agora = new Date().toISOString(), data = hoje();
+    const resultado = itens.some(x => x.status === "problema") ? "problema" : itens.some(x => x.status === "atencao") ? "atencao" : "ok";
+    const reg = { placa: S.veiculo, data, odometro: odo, horimetro: hor != null && Number.isFinite(hor) ? hor : null, observacao: ($("#ck_obs").value || "").trim(),
+      itens: itens.map(x => ({ id: x.id, nome: x.nome, status: x.status, obs: x.obs, impede: x.impede })) };
+    try {
+      const idChk = uuid();
+      await idb.put("fila", { id_cliente: idChk, tipo: "checklist", motorista: S.sessao.nome, registrado_em: agora, placa: S.veiculo, reg, erro: null });
+      let relatos = 0;
+      for (const x of itens.filter(y => y.status === "problema")) {
+        const rel = { placa: S.veiculo, data, odometro: odo, horimetro: hor, categoria: categoriaDoItem(x.nome), criticidade: x.impede ? "critico" : "atencao",
+          descricao: `[Checklist diário] ${x.nome}: ${x.obs}`.slice(0, 2000) };
+        await idb.put("fila", { id_cliente: uuid(), tipo: "manutencao", motorista: S.sessao.nome, registrado_em: agora, placa: S.veiculo, reg: rel, anexos: (S.chk.fotos[x.i] || []).slice(), erro: null });
+        relatos++;
+      }
+      if (S.listas && S.listas.checklist) { const f = S.listas.checklist.feitos_hoje = S.listas.checklist.feitos_hoje || []; if (!f.includes(S.veiculo)) f.push(S.veiculo); await idb.put("cache", { k: "listas", v: S.listas }); }
+      S._fila = await contarFila(); await sincronizar();
+      const ainda = await idb.get("fila", idChk);
+      S.okMsg = ainda ? "será enviado quando houver sinal" : "enviado";
+      S.chkOk = { res: resultado, relatos, placa: S.veiculo }; S.chk = null; S.tela = "checklist_ok"; render();
+    } catch (e) { btn.disabled = false; msg("Não foi possível guardar o checklist neste celular. Libere espaço e tente novamente. " + esc(e.message || "")); }
+  }
   function abrirEdicao(tipo, r, edit, fotos) { capturarRascunho(); limparFluxo(); S.tela = tipo; S.tipo = tipo; S.rasc = r; S.edit = edit; S.fotos = fotos || []; S.fase = "form"; render(); }
 
   const acoes = {
@@ -936,8 +1028,14 @@
     "selecionar-veiculo"() {
       const placa = $("#veiculo").value;
       if (!((S.listas && S.listas.veiculos) || []).some(v => v.placa === placa)) return msg("Selecione um caminhão da lista.");
-      S.veiculo = placa; S.abastVeiculo = placa; S.tela = "home"; render();
+      S.veiculo = placa; S.abastVeiculo = placa; S.tela = "home";
+      if (checklistPendente()) { S.chk = { fotos: {} }; S.tela = "checklist"; }
+      render();
     },
+    "abrir-checklist"() { S.chk = { fotos: {} }; S.tela = "checklist"; render(); },
+    "ck-todos-ok"() { document.querySelectorAll(".ck-item").forEach(el => { const i = el.dataset.i; if (!document.querySelector(`input[name="ck_s_${i}"]:checked`)) document.querySelector(`input[name="ck_s_${i}"][value="ok"]`).checked = true; }); },
+    "ck-salvar"() { return salvarChecklist(); },
+    "ck-rm-foto"(a) { const i = a.dataset.i; (S.chk.fotos[i] || []).splice(Number(a.dataset.k), 1); pintarFotosItem(i); },
     "trocar-veiculo"() { capturarRascunho(); limparFluxo(); S.veiculo = ""; S.tela = "veiculos"; render(); },
     async "atualizar-manutencoes"() { await carregarManutencoes(); },
     "rm-anexo"(a) { S.anexos.splice(Number(a.dataset.i), 1); $("#ma_anexos").innerHTML = listarAnexos(); guardarContexto(true); },
@@ -1073,6 +1171,23 @@
       finally { S.anexoCarregando = false; el.value = ""; el.disabled = false; const lista = $("#ma_anexos"); if (lista) lista.innerHTML = listarAnexos(); guardarContexto(true); }
       return;
     }
+    if (el.name && el.name.startsWith("ck_s_")) {
+      const i = el.name.slice(5), det = $("#ck_d_" + i); if (det) det.style.display = el.value === "ok" ? "none" : "";
+      const pw = $("#ck_pw_" + i); if (pw) pw.style.display = el.value === "problema" ? "" : "none";
+      const hw = $("#ck_hw"); if (hw) hw.style.display = document.querySelector('input[type="radio"][name^="ck_s_"][value="problema"]:checked') ? "" : "none";
+      return;
+    }
+    if (/^ck_[cg]_\d+$/.test(el.id) && el.files && el.files.length && S.chk) {
+      const i = el.id.split("_")[2]; S.chk.fotos[i] = S.chk.fotos[i] || []; let erro = "";
+      for (const f of Array.from(el.files)) {
+        if (S.chk.fotos[i].length >= MAX_FOTOS_ITEM) { erro = `Até ${MAX_FOTOS_ITEM} fotos por item.`; break; }
+        if (!["image/jpeg", "image/png", "image/webp"].includes(f.type)) { erro = "Formato de foto não aceito. Use JPEG, PNG ou WebP."; continue; }
+        if (!f.size || f.size > 5 * 1024 * 1024) { erro = "Cada foto deve ter até 5 MiB."; continue; }
+        S.chk.fotos[i].push({ id: uuid(), tipo: "foto", mime: f.type, nome: f.name, blob: f, proximo: 0 });
+      }
+      el.value = ""; pintarFotosItem(i); msg(erro ? esc(erro) : "");
+      return;
+    }
     if (el.id === "abast_veiculo") { S.abastVeiculo = el.value; render(); }
     if (el.tagName === "SELECT" && el.dataset.act === "outro") { const t = $("#" + el.dataset.alvo); if (t) { t.style.display = el.value === OUTRO ? "" : "none"; if (el.value === OUTRO) t.focus(); } }
     if (el.id === "co_cli") atualizarNav();
@@ -1095,7 +1210,9 @@
   setInterval(() => { if (S.sessao && S.filaN && online()) sincronizar(); }, 30000);
 
   // ============================ início ============================
-  const CSS_EXTRA = `#btn_salvar{background:#1f7a4d!important;border-color:#1f7a4d!important;color:#fff!important}
+  const CSS_EXTRA = `.ckops{display:grid;gap:.4rem;margin:.5rem 0}.ckop{display:flex;align-items:center;gap:.6rem;min-height:48px;padding:.5rem .8rem;border:2px solid var(--borda,#c9ced3);border-radius:12px;cursor:pointer}
+.ckop input{width:22px;height:22px;flex:none}.ckop:has(input:checked){border-width:3px}.ck-ok:has(input:checked){background:#e5f6ec;border-color:#1f7a4d}.ck-atencao:has(input:checked){background:#fff6df;border-color:#b7791f}.ck-problema:has(input:checked){background:#fde8e8;border-color:#c0392b}
+`+`#btn_salvar{background:#1f7a4d!important;border-color:#1f7a4d!important;color:#fff!important}
 #btn_salvar:disabled{background:#c9ced3!important;border-color:#c9ced3!important;color:#6b7280!important;cursor:not-allowed}
 .ok-grande{text-align:center;background:var(--okBg);border:2px solid var(--ok);border-radius:16px;padding:1.4rem 1rem;margin:.8rem 0;color:var(--ok)}
 .ok-grande.pend{background:var(--warnBg);border-color:var(--warn);color:var(--warn)}

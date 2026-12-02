@@ -572,3 +572,37 @@ test("rascunhos permanecem separados por caminhão", async () => {
   assert.equal(desc.value, "Falha ABC");
   await api.guardarContexto(true);
 });
+
+test("checklist com problema gera checklist + relato de manutenção na fila", async () => {
+  const { api, context, element, stores } = app();
+  let n = 0; context.crypto.randomUUID = () => "00000000-0000-4000-8000-" + String(++n).padStart(12, "0");
+  api.S.veiculo = "ABC"; api.S.tela = "checklist"; api.S.chk = { fotos: { 1: [{ id: "f1", tipo: "foto", mime: "image/jpeg", nome: "a.jpg", blob: new Blob(["x"]), proximo: 0 }] } };
+  api.S.listas = { veiculos: [{ placa: "ABC", ultimo_odometro: 100 }], checklist: { ativo: true, feitos_hoje: [], itens: [{ id: "a", nome: "Pneus e calibragem" }, { id: "b", nome: "Freios" }] } };
+  element("#ck_odo").value = "150"; element("#ck_hor").value = "12,5";
+  element('input[name="ck_s_0"]:checked').value = "ok";
+  element('input[name="ck_s_1"]:checked').value = "problema";
+  element("#ck_o_0").value = ""; element("#ck_o_1").value = "Pedal baixo";
+  element("#ck_p_1").checked = true; element("#ck_obs").value = "";
+  await api.acoes["ck-salvar"]();
+  const fila = Array.from(stores.fila.values());
+  const chk = fila.find(i => i.tipo === "checklist"), man = fila.find(i => i.tipo === "manutencao");
+  assert.ok(chk && man);
+  assert.equal(chk.reg.itens.length, 2);
+  assert.equal(man.reg.criticidade, "critico");
+  assert.equal(man.reg.categoria, "freios_suspensao");
+  assert.equal(man.anexos.length, 1);
+  assert.deepEqual(api.S.listas.checklist.feitos_hoje, ["ABC"]);
+  assert.equal(api.S.tela, "checklist_ok");
+});
+
+test("checklist exige descrição quando há atenção e horímetro quando há problema", async () => {
+  const { api, element, stores } = app();
+  api.S.veiculo = "ABC"; api.S.tela = "checklist"; api.S.chk = { fotos: {} };
+  api.S.listas = { veiculos: [{ placa: "ABC" }], checklist: { ativo: true, feitos_hoje: [], itens: [{ id: "a", nome: "Freios" }] } };
+  element("#ck_odo").value = "150"; element("#ck_hor").value = "";
+  element('input[name="ck_s_0"]:checked').value = "problema"; element("#ck_o_0").value = "";
+  await api.acoes["ck-salvar"]();
+  assert.equal(stores.fila.size, 0);
+  assert.match(element("#msg").innerHTML, /Descreva/);
+  assert.match(element("#msg").innerHTML, /horímetro/);
+});
