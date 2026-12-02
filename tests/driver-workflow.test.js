@@ -27,7 +27,7 @@ function app(shared) {
   };
   context.window = { CONFIG: { SUPABASE_URL: "https://example.supabase.co", SUPABASE_KEY: "test-key" }, crypto: context.crypto, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
   let source = fs.readFileSync(process.env.FROTA_APP_SOURCE || "app.js", "utf8");
-  source = source.replace("window.__frota = { S, acoes, sincronizar, idb, iniciar };", "window.__frota = { S, acoes, sincronizar, idb, iniciar, render, atualizarListas, carregarManutencoes, carregarMeus, guardarContexto, carregarDiario, carregarSaude };");
+  source = source.replace("window.__frota = { S, acoes, sincronizar, idb, iniciar };", "window.__frota = { S, acoes, sincronizar, idb, iniciar, render, atualizarListas, carregarManutencoes, carregarMeus, guardarContexto, carregarDiario, carregarSaude, carregarDesempenho };");
   source = source.replace("  iniciar();", "");
   vm.runInNewContext(source, context);
   const api = context.window.__frota, stores = shared.stores;
@@ -647,4 +647,22 @@ test("saúde do caminhão: mostra resumo da nuvem e guarda cópia para uso sem s
   api.S.saude = null;
   await api.carregarSaude(false);
   assert.ok(api.S.saude && api.S.saude.placa === "ABC");
+});
+
+test("desempenho: metas previstas x realizadas e uso sem sinal", async () => {
+  const { api, context, element, stores } = app();
+  api.S.tela = "desempenho";
+  const per = (ini, fim, o) => Object.assign({ ini, fim, coletas: 0, peso_kg: 0, abastecimentos: 0, litros: 0, km: 0, consumo: null, ocorrencias: 0, jornadas: 0, checklists: 0 }, o);
+  const resp = { motorista: "Ana", hoje: "2026-12-02", metas: { coletas_mes: 100, km_mes: 3000, consumo_min: 3.5 },
+    meses: [per("2026-12-01", "2026-12-02", { coletas: 40, km: 900, abastecimentos: 2, litros: 100, consumo: 9 }), per("2026-11-01", "2026-11-30", {}), per("2026-10-01", "2026-10-31", {})],
+    semanas: Array.from({ length: 8 }, (_, i) => per("2026-11-30", "2026-12-02", {})), por_veiculo: [{ placa: "ABC", litros: 100, km: 900, consumo: 9 }], pendentes: 2, rejeitados: 1 };
+  context.fetch = async () => ({ ok: true, json: async () => resp });
+  await api.carregarDesempenho();
+  const html = element("#app").innerHTML;
+  assert.match(html, /Previsto: 100 coletas · Realizado: 40 coletas \(40%\)/);
+  assert.match(html, /pelo menos 3,5 km\/l/); assert.match(html, /2 registro\(s\) aguardando/); assert.match(html, /não considera velocidade/);
+  assert.ok(stores.cache.get("desemp:Ana"));
+  api.S.desemp = null; context.fetch = async () => { throw new Error("offline"); };
+  await api.carregarDesempenho();
+  assert.ok(api.S.desemp);
 });

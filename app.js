@@ -448,6 +448,58 @@
     const p = window.Conexao && window.Conexao.pendente();
     return p ? `<div class="aviso">Chegou um link da empresa <b>${esc(p.nome || new URL(p.url).host)}</b>. Quer trocar para ela?<br><button class="pri" data-act="aceitar-troca">Trocar de empresa</button><button data-act="recusar-troca">Continuar nesta</button></div>` : "";
   }
+  const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+  const rotuloPeriodo = (p, nivel) => nivel === "mes" ? `${MESES[Number(p.ini.slice(5, 7)) - 1]}/${p.ini.slice(0, 4)}` : `${brDia(p.ini).slice(0, 5)} a ${brDia(p.fim).slice(0, 5)}`;
+  const barraMeta = (rotulo, real, meta, unid, minimo) => {
+    const pct = meta > 0 ? Math.min(100, Math.round(real / meta * 100)) : 0, bom = minimo ? real >= meta : real >= meta;
+    return `<div class="card"><b>${rotulo}</b><br>Previsto: ${fmtInt(meta)} ${unid} · Realizado: ${fmtInt(real)} ${unid} (${meta > 0 ? Math.round(real / meta * 100) : 0}%)
+      <div style="background:#d6dae0;border-radius:8px;height:14px;margin-top:.4rem" role="img" aria-label="${pct}% da meta"><div style="width:${pct}%;height:14px;border-radius:8px;background:${bom ? "#1f7a4d" : "#b7791f"}"></div></div></div>`;
+  };
+  function vDesempenho() {
+    const d = S.desemp, nivel = S.deNivel || "mes";
+    const aviso = S.desempErro ? `<div class="aviso">${esc(S.desempErro)}</div>` : "";
+    let corpo;
+    if (!d) corpo = `<div class="info">${esc(S.desempErro ? "" : "Carregando…")}</div>`;
+    else {
+      const lista = nivel === "mes" ? d.meses : d.semanas, atual = lista[0], m = d.metas || {};
+      const kml = v => v == null ? "—" : fmtDec(v) + " km/l";
+      const metasHtml = nivel === "mes" ? ((m.coletas_mes ? barraMeta("📦 Coletas no mês", atual.coletas, m.coletas_mes, "coletas") : "")
+        + (m.km_mes ? barraMeta("🛣️ Km no mês (planejamento)", atual.km, m.km_mes, "km") : "")
+        + (m.consumo_min ? `<div class="card"><b>⛽ Consumo médio</b><br>Previsto: pelo menos ${fmtDec(m.consumo_min)} km/l · Realizado: ${kml(atual.consumo)}${atual.consumo != null ? (atual.consumo >= m.consumo_min ? " ✅" : " ⚠️") : ""}</div>` : "")) : "";
+      corpo = `<div class="card"><b>${nivel === "mes" ? "Este mês" : "Esta semana"} (${esc(rotuloPeriodo(atual, nivel))})</b>
+        <div class="grade3" style="grid-template-columns:repeat(2,1fr);margin-top:.5rem">
+          <div><span class="ok-num">${atual.coletas}</span><br>coletas</div><div><span class="ok-num">${fmtInt(atual.km)}</span><br>km</div>
+          <div><span class="ok-num">${atual.abastecimentos}</span><br>abastecimentos</div><div><span class="ok-num">${kml(atual.consumo)}</span><br>consumo médio</div></div>
+        <p class="peq">${fmtDec(atual.peso_kg)} kg coletados · ${fmtDec(atual.litros)} L abastecidos · ${atual.jornadas} jornada(s) · ${atual.checklists} checklist(s) · ${atual.ocorrencias} ocorrência(s)</p></div>
+        ${metasHtml}${nivel === "mes" && !metasHtml ? '<p class="peq">Sua empresa ainda não definiu metas para você.</p>' : ""}
+        ${d.pendentes ? `<div class="aviso">⏳ ${d.pendentes} registro(s) aguardando conferência da empresa.</div>` : ""}
+        ${d.rejeitados ? `<div class="erro">${d.rejeitados} registro(s) devolvido(s) nos últimos 30 dias. Veja em <b>Meus registros</b> para corrigir.</div>` : ""}
+        ${(d.por_veiculo || []).length ? `<h3>Por caminhão (este mês)</h3>${d.por_veiculo.map(v => `<div class="card"><b>🚚 ${esc(v.placa)}</b><br>${fmtInt(v.km)} km · ${fmtDec(v.litros)} L · ${kml(v.consumo)}</div>`).join("")}` : ""}
+        <h3>Histórico ${nivel === "mes" ? "mensal" : "semanal"}</h3>
+        <table style="width:100%"><thead><tr><th>Período</th><th>Coletas</th><th>Km</th><th>Abast.</th><th>km/l</th></tr></thead><tbody>${lista.map(p => `<tr><td>${esc(rotuloPeriodo(p, nivel))}</td><td>${p.coletas}</td><td>${fmtInt(p.km)}</td><td>${p.abastecimentos}</td><td>${p.consumo == null ? "—" : fmtDec(p.consumo)}</td></tr>`).join("")}</tbody></table>
+        <p class="peq">Dirija com segurança: o desempenho aqui não considera velocidade. Km e consumo vêm dos abastecimentos registrados.</p>`;
+    }
+    return `${barra()}<button data-act="ir" data-t="home" style="width:auto;min-height:2.6rem">← Início</button><h2>📈 Meu desempenho</h2>
+      <div class="linha"><button class="${nivel === "semana" ? "pri" : ""}" data-act="de-nivel" data-n="semana">Semana</button><button class="${nivel === "mes" ? "pri" : ""}" data-act="de-nivel" data-n="mes">Mês</button></div>${aviso}${corpo}`;
+  }
+  async function carregarDesempenho() {
+    if (!S.sessao) return;
+    const chave = "desemp:" + S.sessao.nome;
+    if (!S.desemp) { const c = await idb.get("cache", chave); if (c) S.desemp = c.v; }
+    S.desempErro = "";
+    if (!online()) S.desempErro = S.desemp ? "Sem sinal: mostrando os números salvos neste celular." : "Sem sinal: não foi possível carregar o desempenho.";
+    else {
+      try {
+        const r = await rpc("app_desempenho", { p_token: token() });
+        if (!r || !Array.isArray(r.meses) || !Array.isArray(r.semanas)) throw new Error("resposta_invalida");
+        S.desemp = r; await idb.put("cache", { k: chave, v: r });
+      } catch (e) {
+        if (e.message === "sessao_invalida") return sessaoExpirada();
+        S.desempErro = e.rede ? "Sem sinal: mostrando os números salvos neste celular." : "Não foi possível carregar o desempenho. Confirme se a atualização 5 do banco foi instalada.";
+      }
+    }
+    if (S.tela === "desempenho") render();
+  }
   const CRIT_TXT = { critico: "🔴 Crítico", atencao: "🟡 Atenção", baixa: "🟢 Baixa" };
   const STATUS_REL = { recebido: "Recebido", visualizado: "Visto pela oficina", agendado: "Agendado", em_andamento: "Em andamento", concluido: "Concluído", recusado: "Encerrado" };
   const brDia = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "—";
@@ -606,7 +658,7 @@
       ${S.veiculo ? `<div class="card"><b>🚚 ${esc(S.veiculo)}</b><button data-act="trocar-veiculo">Trocar caminhão</button></div>` : ""}
       ${S.saude && S.saude.placa === S.veiculo && S.saude.situacao === "atencao" ? '<div class="aviso">⚠️ Este caminhão tem alertas de manutenção.<br><button data-act="ir" data-t="saude">Ver saúde do caminhão</button></div>' : ""}
       ${checklistPendente() ? '<div class="aviso">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>' : (checklistCfg() && S.veiculo ? '<p class="peq">✅ Checklist de hoje feito.</p>' : "")}
-      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" data-act="ir" data-t="diario">📖<br>Meu diário de bordo</button><button class="pri" data-act="ir" data-t="saude">🩺<br>Saúde do caminhão</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
+      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" data-act="ir" data-t="diario">📖<br>Meu diário de bordo</button><button class="pri" data-act="ir" data-t="saude">🩺<br>Saúde do caminhão</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="desempenho">📈<br>Meu desempenho</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
   }
   function vVeiculos() {
     const veiculos = (S.listas && S.listas.veiculos) || [];
@@ -906,7 +958,7 @@
     let campos = S.camposRestaurar;
     if (!campos && S.sessao && S.tela === S.renderTela && S.fase === S.renderFase &&
         S.rascunhoId && S.rascunhoId === S.renderRascunhoId && telasFluxo.includes(S.tela) && S.fase === "form") campos = camposAtuais();
-    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario, saude: vSaude }[S.tela]
+    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario, saude: vSaude, desempenho: vDesempenho }[S.tela]
       || (S.tela === "abast" ? (S.fase === "form" ? vAbast : S.fase === "confirmar" ? vConfAbast : vOk)
         : S.tela === "coleta" ? (S.fase === "form" ? vColeta : S.fase === "confirmar" ? vConfColeta : vOk)
         : S.tela === "manutencao" ? (S.fase === "form" ? vManutencao : S.fase === "confirmar" ? vConfManutencao : vOk) : vHome);
@@ -970,6 +1022,7 @@
     if (telasFluxo.includes(t)) carregarRascunho(t);
     S._fila = await contarFila();
     if (t === "manutencoes") { await carregarManutencoes(); return; }
+    if (t === "desempenho") { S.desempErro = ""; render(); await carregarDesempenho(); return; }
     if (t === "saude") { S.saudeErro = ""; render(); await carregarSaude(false); return; }
     if (t === "home" && S.veiculo) carregarSaude(true);
     if (t === "diario") { S.diarioData = hoje(); S.djForm = null; S.diario = null; render(); await carregarDiario(); return; }
@@ -1160,6 +1213,7 @@
       render();
       carregarSaude(true);
     },
+    "de-nivel"(a) { S.deNivel = a.dataset.n; render(); },
     "dj-abrir"(a) { S.djForm = a.dataset.f; render(); },
     "dj-cancelar"() { S.djForm = null; render(); },
     "dj-salvar"() { return salvarEvento(); },
