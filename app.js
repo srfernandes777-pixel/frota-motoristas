@@ -448,6 +448,47 @@
     const p = window.Conexao && window.Conexao.pendente();
     return p ? `<div class="aviso">Chegou um link da empresa <b>${esc(p.nome || new URL(p.url).host)}</b>. Quer trocar para ela?<br><button class="pri" data-act="aceitar-troca">Trocar de empresa</button><button data-act="recusar-troca">Continuar nesta</button></div>` : "";
   }
+  const CRIT_TXT = { critico: "🔴 Crítico", atencao: "🟡 Atenção", baixa: "🟢 Baixa" };
+  const STATUS_REL = { recebido: "Recebido", visualizado: "Visto pela oficina", agendado: "Agendado", em_andamento: "Em andamento", concluido: "Concluído", recusado: "Encerrado" };
+  const brDia = d => d ? String(d).slice(0, 10).split("-").reverse().join("/") : "—";
+  function vSaude() {
+    const placa = S.veiculo;
+    if (!placa) return `${barra()}<button data-act="ir" data-t="home" style="width:auto;min-height:2.6rem">← Início</button><h2>🩺 Saúde do caminhão</h2><div class="info">Escolha o caminhão na tela inicial.</div>`;
+    const h = S.saude && S.saude.placa === placa ? S.saude : null;
+    const aviso = S.saudeErro ? `<div class="aviso">${esc(S.saudeErro)}</div>` : "";
+    let corpo;
+    if (!h) corpo = `<div class="info">${esc(S.saudeErro ? "" : "Carregando…")}</div>`;
+    else {
+      const r = h.resumo || {}, um = r.ultima_manutencao, pr = r.proxima_revisao, ua = h.ultimo_abastecimento, alertas = r.alertas || [];
+      const normal = h.situacao === "normal";
+      const proxTxt = pr ? `${esc(pr.regra)}${pr.km_alvo != null ? ` · aos ${fmtInt(pr.km_alvo)} km` : ""}${pr.falta_km != null ? ` (${pr.falta_km >= 0 ? "faltam " + fmtInt(pr.falta_km) : "passou " + fmtInt(-pr.falta_km)} km)` : pr.falta_dias != null ? ` (${pr.falta_dias >= 0 ? "faltam " + pr.falta_dias : "passou " + (-pr.falta_dias)} dias)` : ""}` : "Sem previsão cadastrada";
+      corpo = `<div class="${normal ? "ok-grande" : "aviso"}" style="text-align:center"><div class="ok-titulo">${normal ? "✅ Normal" : "⚠️ Atenção"}</div>${h.relatos_abertos ? `<div class="peq">${h.relatos_abertos} relato(s) de manutenção em aberto</div>` : ""}</div>
+        ${alertas.map(a => `<div class="${a.nivel === "err" ? "erro" : "aviso"}">${esc(a.texto)}</div>`).join("")}
+        <div class="card"><b>⛽ Último abastecimento</b><br>${ua ? `${brDia(ua.data)} · ${fmtInt(ua.km)} km` : "Nenhum registrado"}</div>
+        <div class="card"><b>🔧 Última manutenção</b><br>${um ? `${brDia(um.data)} · ${esc(um.servico)}${um.km ? ` · ${fmtInt(um.km)} km` : ""}` : "Nenhuma registrada"}</div>
+        <div class="card"><b>📅 Próxima revisão</b><br>${proxTxt}</div>
+        ${h.ultimo_checklist ? `<div class="card"><b>📝 Último checklist</b><br>${brDia(h.ultimo_checklist.data)} · ${({ ok: "Tudo certo", atencao: "Itens com atenção", problema: "Problema identificado" })[h.ultimo_checklist.resultado] || ""}</div>` : ""}
+        <h3>Problemas dos últimos 90 dias</h3>${(h.problemas || []).length ? h.problemas.map(p => `<div class="card"><b>${CRIT_TXT[p.criticidade] || ""}</b> · ${brDia(p.data)} · ${esc(STATUS_REL[p.status] || p.status)}<br><span class="peq">${esc(p.descricao)}</span></div>`).join("") : '<p class="peq">Nenhum problema registrado.</p>'}
+        <p class="peq">Resumo atualizado pelo sistema da empresa em ${h.atualizado_em ? brDia(h.atualizado_em) : "—"}.</p>`;
+    }
+    return `${barra()}<button data-act="ir" data-t="home" style="width:auto;min-height:2.6rem">← Início</button><h2>🩺 Saúde do caminhão</h2><p><b>🚚 ${esc(placa)}</b></p>${aviso}${corpo}`;
+  }
+  async function carregarSaude(silencioso) {
+    const placa = S.veiculo; if (!placa || !S.sessao) return;
+    const chave = "saude:" + placa;
+    if (!S.saude || S.saude.placa !== placa) { const c = await idb.get("cache", chave); if (c) S.saude = c.v; }
+    S.saudeErro = "";
+    if (!online()) { if (!silencioso) S.saudeErro = S.saude && S.saude.placa === placa ? "Sem sinal: mostrando o último resumo salvo neste celular." : "Sem sinal: não foi possível carregar o resumo."; if (S.tela === "saude") render(); return; }
+    try {
+      const r = await rpc("app_saude", { p_token: token(), p_placa: placa });
+      if (!r || typeof r !== "object" || r.placa !== placa) throw new Error("resposta_invalida");
+      S.saude = r; await idb.put("cache", { k: chave, v: r });
+    } catch (e) {
+      if (e.message === "sessao_invalida") return sessaoExpirada();
+      if (!silencioso) S.saudeErro = e.rede ? "Sem sinal: mostrando o último resumo salvo." : "Não foi possível carregar a saúde do caminhão. Confirme se a atualização 4 do banco foi instalada.";
+    }
+    if (S.tela === "saude" || S.tela === "home") render();
+  }
   const horaBR = iso => { try { return new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } };
   const tipoDiario = t => t === "inicio" ? "inicio_jornada" : t === "fim" ? "fim_jornada" : t;
   function eventosDoDia() {  // servidor + o que ainda está só neste celular
@@ -563,8 +604,9 @@
   function vHome() {
     return `${barra()}<h1>Olá, ${esc(S.sessao.nome.split(" ")[0])}! 👋</h1><p class="peq">O que você quer registrar?</p>
       ${S.veiculo ? `<div class="card"><b>🚚 ${esc(S.veiculo)}</b><button data-act="trocar-veiculo">Trocar caminhão</button></div>` : ""}
+      ${S.saude && S.saude.placa === S.veiculo && S.saude.situacao === "atencao" ? '<div class="aviso">⚠️ Este caminhão tem alertas de manutenção.<br><button data-act="ir" data-t="saude">Ver saúde do caminhão</button></div>' : ""}
       ${checklistPendente() ? '<div class="aviso">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>' : (checklistCfg() && S.veiculo ? '<p class="peq">✅ Checklist de hoje feito.</p>' : "")}
-      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="diario">📖<br>Meu diário de bordo</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
+      <div class="grade3" style="grid-template-columns:repeat(2,1fr)"><button class="pri" data-act="ir" data-t="manutencao">🔧<br>Manutenção</button><button class="pri" data-act="ir" data-t="abast">⛽<br>Abastecimento</button><button class="pri" data-act="ir" data-t="coleta">📦<br>Coleta</button><button class="pri" data-act="ir" data-t="clientes">🧭<br>Clientes</button><button class="pri" data-act="ir" data-t="meus">📋<br>Meus registros</button><button class="pri" data-act="ir" data-t="frota">🚚<br>Registros da Frota</button><button class="pri" data-act="ir" data-t="diario">📖<br>Meu diário de bordo</button><button class="pri" data-act="ir" data-t="saude">🩺<br>Saúde do caminhão</button><button class="pri" style="grid-column:1/-1" data-act="ir" data-t="dre">📊<br>Meu painel (gastos e rendimento)</button></div>`;
   }
   function vVeiculos() {
     const veiculos = (S.listas && S.listas.veiculos) || [];
@@ -864,7 +906,7 @@
     let campos = S.camposRestaurar;
     if (!campos && S.sessao && S.tela === S.renderTela && S.fase === S.renderFase &&
         S.rascunhoId && S.rascunhoId === S.renderRascunhoId && telasFluxo.includes(S.tela) && S.fase === "form") campos = camposAtuais();
-    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario }[S.tela]
+    const v = { login: vLogin, conectar: vConectar, veiculos: vVeiculos, home: vHome, meus: vMeus, frota: vFrota, dre: vDre, clientes: vClientes, manutencoes: vManutencoes, checklist: vChecklist, checklist_ok: vChecklistOk, diario: vDiario, saude: vSaude }[S.tela]
       || (S.tela === "abast" ? (S.fase === "form" ? vAbast : S.fase === "confirmar" ? vConfAbast : vOk)
         : S.tela === "coleta" ? (S.fase === "form" ? vColeta : S.fase === "confirmar" ? vConfColeta : vOk)
         : S.tela === "manutencao" ? (S.fase === "form" ? vManutencao : S.fase === "confirmar" ? vConfManutencao : vOk) : vHome);
@@ -928,6 +970,8 @@
     if (telasFluxo.includes(t)) carregarRascunho(t);
     S._fila = await contarFila();
     if (t === "manutencoes") { await carregarManutencoes(); return; }
+    if (t === "saude") { S.saudeErro = ""; render(); await carregarSaude(false); return; }
+    if (t === "home" && S.veiculo) carregarSaude(true);
     if (t === "diario") { S.diarioData = hoje(); S.djForm = null; S.diario = null; render(); await carregarDiario(); return; }
     if (t === "meus" || t === "dre" || t === "frota") {
       if (t === "meus" || t === "dre") {
@@ -1114,6 +1158,7 @@
       S.veiculo = placa; S.abastVeiculo = placa; S.tela = "home";
       if (checklistPendente()) { S.chk = { fotos: {} }; S.tela = "checklist"; }
       render();
+      carregarSaude(true);
     },
     "dj-abrir"(a) { S.djForm = a.dataset.f; render(); },
     "dj-cancelar"() { S.djForm = null; render(); },

@@ -27,7 +27,7 @@ function app(shared) {
   };
   context.window = { CONFIG: { SUPABASE_URL: "https://example.supabase.co", SUPABASE_KEY: "test-key" }, crypto: context.crypto, addEventListener() {}, matchMedia: () => ({ matches: false, addEventListener() {} }) };
   let source = fs.readFileSync(process.env.FROTA_APP_SOURCE || "app.js", "utf8");
-  source = source.replace("window.__frota = { S, acoes, sincronizar, idb, iniciar };", "window.__frota = { S, acoes, sincronizar, idb, iniciar, render, atualizarListas, carregarManutencoes, carregarMeus, guardarContexto, carregarDiario };");
+  source = source.replace("window.__frota = { S, acoes, sincronizar, idb, iniciar };", "window.__frota = { S, acoes, sincronizar, idb, iniciar, render, atualizarListas, carregarManutencoes, carregarMeus, guardarContexto, carregarDiario, carregarSaude };");
   source = source.replace("  iniciar();", "");
   vm.runInNewContext(source, context);
   const api = context.window.__frota, stores = shared.stores;
@@ -630,4 +630,21 @@ test("diário de bordo: iniciar jornada, parada e linha do tempo com o que está
   api.S.djForm = "ocorrencia"; element("#dj_txt").value = "";
   await api.acoes["dj-salvar"]();
   assert.equal(stores.fila.size, 2);  // ocorrência sem texto não é guardada
+});
+
+test("saúde do caminhão: mostra resumo da nuvem e guarda cópia para uso sem sinal", async () => {
+  const { api, context, element, stores } = app();
+  api.S.veiculo = "ABC"; api.S.tela = "saude";
+  const resp = { placa: "ABC", situacao: "atencao", relatos_abertos: 1, atualizado_em: "2026-12-02T10:00:00Z",
+    resumo: { alertas: [{ nivel: "err", texto: "Troca de óleo e filtros: passou 500 km do prazo" }], proxima_revisao: { regra: "Revisão geral", falta_km: 2000, km_alvo: 32000 }, ultima_manutencao: { data: "2026-10-01", servico: "Troca de óleo", km: 20000 } },
+    ultimo_abastecimento: { data: "2026-12-01", km: 30000 }, problemas: [{ id: 1, data: "2026-11-20", criticidade: "atencao", status: "recebido", descricao: "Barulho" }], ultimo_checklist: { data: "2026-12-02", resultado: "ok" } };
+  context.fetch = async () => ({ ok: true, json: async () => resp });
+  await api.carregarSaude(false);
+  const html = element("#app").innerHTML;
+  assert.match(html, /Atenção/); assert.match(html, /passou 500 km/); assert.match(html, /32\.000 km/); assert.match(html, /Barulho/);
+  assert.ok(stores.cache.get("saude:ABC"));
+  context.fetch = async () => { throw new Error("offline"); };
+  api.S.saude = null;
+  await api.carregarSaude(false);
+  assert.ok(api.S.saude && api.S.saude.placa === "ABC");
 });
