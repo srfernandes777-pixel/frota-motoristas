@@ -995,10 +995,10 @@
         relatos++;
       }
       if (S.listas && S.listas.checklist) { const f = S.listas.checklist.feitos_hoje = S.listas.checklist.feitos_hoje || []; if (!f.includes(S.veiculo)) f.push(S.veiculo); await idb.put("cache", { k: "listas", v: S.listas }); }
-      S._fila = await contarFila(); await sincronizar();
-      const ainda = await idb.get("fila", idChk);
-      S.okMsg = ainda ? "será enviado quando houver sinal" : "enviado";
+      S._fila = await contarFila();
+      S.okMsg = online() ? "enviando em segundo plano" : "será enviado quando houver sinal";
       S.chkOk = { res: resultado, relatos, placa: S.veiculo }; S.chk = null; S.tela = "checklist_ok"; render();
+      sincronizar().catch(() => {});  // envia depois de mostrar a confirmação (fotos podem demorar)
     } catch (e) { btn.disabled = false; msg("Não foi possível guardar o checklist neste celular. Libere espaço e tente novamente. " + esc(e.message || "")); }
   }
   function abrirEdicao(tipo, r, edit, fotos) { capturarRascunho(); limparFluxo(); S.tela = tipo; S.tipo = tipo; S.rasc = r; S.edit = edit; S.fotos = fotos || []; S.fase = "form"; render(); }
