@@ -412,7 +412,7 @@
     return `<label>${rotulo}</label><select id="${id}" data-act="outro" data-alvo="${id}_txt"><option value="">— selecione —</option>${lista.map(x => `<option value="${esc(x)}" ${x === atual ? "selected" : ""}>${esc(x)}</option>`).join("")}<option value="${OUTRO}" ${outro ? "selected" : ""}>➕ Outro (digitar)</option></select>
       <input id="${id}_txt" placeholder="${txtRotulo}" value="${outro ? esc(atual) : ""}" style="margin-top:.5rem;${outro ? "" : "display:none"}">`;
   }
-  const APP_VERSAO = "v25";
+  const APP_VERSAO = "v26";
   const ICONES = {
     fuel: "M4 21V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v16M3 21h12M6 8h6M14 9h2a2 2 0 0 1 2 2v6a1.5 1.5 0 0 0 3 0V9l-3-3",
     box: "M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8",
@@ -1053,7 +1053,16 @@
     if (document.body && document.body.dataset) document.body.dataset.nav = TELAS_NAV.includes(S.tela) && S.sessao ? "1" : "";
     let html = v();
     if (S.sessao && (S.tela === "meus" || S.tela === "dre")) html += navInferior(S.tela);
+    // não redesenha quando nada mudou nas telas de consulta: evita a tela piscar e as animações recomeçarem a cada atualização
+    const TELAS_ESTAVEIS = ["home", "meus", "frota", "dre", "clientes", "manutencoes", "saude", "desempenho", "diario", "perfil", "privacidade"];
+    if (!entrando && !campos && TELAS_ESTAVEIS.includes(S.tela) && html === S.htmlAnterior && app().childNodes && app().childNodes.length) {
+      guardarContexto(true);
+      return;
+    }
+    const rolagem = !entrando && typeof window !== "undefined" && typeof window.scrollTo === "function" ? window.scrollY || 0 : null;
+    S.htmlAnterior = html;
     app().innerHTML = html; aplicarMascaras(app()); ["ab", "co", "ma"].forEach(pintarFotos);
+    if (rolagem) window.scrollTo(0, rolagem);
     if (campos) aplicarCampos(campos);
     S.camposRestaurar = null;
     guardarContexto(true);
