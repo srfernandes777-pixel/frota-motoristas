@@ -415,6 +415,7 @@
       <div id="msg"></div><button class="pri" data-act="entrar">Entrar</button>
       ${S.erroNomes ? `<div class="erro">${esc(S.erroNomes)}<br><br><button data-act="recarregar-nomes">🔄 Tentar de novo</button></div>` : ""}
       ${online() ? "" : '<div class="aviso">Sem sinal. Na primeira vez é preciso entrar com internet; depois o app funciona sem sinal.</div>'}
+      <p class="peq">Seus registros (abastecimentos, coletas, fotos e ocorrências) ficam na conta da sua empresa e servem só para a gestão da frota. Entradas e alterações ficam registradas.</p>
       <p class="peq">Empresa: ${esc(CFG.NOME || (() => { try { return new URL(CFG.SUPABASE_URL).host; } catch (e) { return "não configurada"; } })())} · <a href="#" data-act="trocar-empresa">trocar</a></p>`;
   }
   function vConectar() {
@@ -928,6 +929,7 @@
       await contarFila();
       if (S.filaN && !confirm(`Você tem ${S.filaN} registro(s) ainda não enviados. Se trocar agora, eles ficam guardados no celular até você entrar de novo com sinal. Trocar mesmo assim?`)) return;
       try { await guardarContexto(true); } catch (e) { alert("Não foi possível guardar o progresso. Libere espaço e tente novamente antes de trocar."); return; }
+      const tk = token(); if (tk && online()) { try { await rpc("app_sair", { p_token: tk }); } catch (e) { /* sem sinal ou nuvem sem a função nova: a sessão local é encerrada do mesmo jeito */ } }
       limparSessao(); S.sessao = null; S.veiculo = ""; S.rascunhos = {}; S.erroContexto = ""; S.meus = null; S.manutencoes = null; S.historico = null; S.protocolos = {}; S.tela = "login"; limparFluxo(); S.aviso = ""; render();
     },
     async "recarregar-veiculos"() { await atualizarListas(); if (S.sessao && S.tela === "veiculos") render(); },
