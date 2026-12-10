@@ -256,10 +256,11 @@
     limparSessao(); S.sessao = null; S.veiculo = ""; S.rascunhos = {}; S.meus = null; S.manutencoes = null; S.historico = null; S.protocolos = {}; limparFluxo(); S.tela = "login"; S.aviso = "Sua sessão expirou. Entre de novo para continuar. Seus registros salvos no celular continuam guardados.";
     render();
   }
+  const ehArla = c => /^arla/i.test(String(c || "").trim());
   function ultimoOdo(placa, excluirId) {
     const v = ((S.listas && S.listas.veiculos) || []).find(x => x.placa === placa);
     let base = v ? Number(v.ultimo_odometro || 0) : 0;
-    (S._fila || []).forEach(i => { if (i.tipo === "abast" && i.reg.placa === placa && i.id_cliente !== excluirId) base = Math.max(base, Number(i.reg.odometro)); });
+    (S._fila || []).forEach(i => { if (i.tipo === "abast" && !ehArla(i.reg.combustivel) && i.reg.placa === placa && i.id_cliente !== excluirId) base = Math.max(base, Number(i.reg.odometro)); });
     return base;
   }
   const tipoVeiculo = placa => { const v = ((S.listas && S.listas.veiculos) || []).find(x => x.placa === placa); return (v && v.tipo) || ""; };
@@ -810,13 +811,13 @@
       ${seletorOutro("ab_posto", "Posto", L.postos || [], r.posto, "Nome do posto")}
       <label>Valor total pago (R$)</label><input id="ab_total" data-mask="money" placeholder="0,00" value="${r.valor_total ? num(r.valor_total) : ""}">
       <label>Valor por litro (R$)</label><input id="ab_litro" data-mask="money" placeholder="0,00" value="${r.valor_litro ? num(r.valor_litro) : ""}">
-      <label>Odômetro (km) — como está no painel</label><input id="ab_odo" data-mask="int" placeholder="Ex.: 125.430" value="${r.odometro ? fmtInt(r.odometro) : ""}">
+      <label>Odômetro (km) — como está no painel <span class="peq">(opcional no ARLA)</span></label><input id="ab_odo" data-mask="int" placeholder="Ex.: 125.430" value="${r.odometro ? fmtInt(r.odometro) : ""}">
       ${blocoFoto("ab", true)}<div id="msg"></div><button class="pri" data-act="validar-abast" style="margin-top:1rem">Continuar</button>`;
   }
   function vConfAbast() {
     const r = S.rasc;
     return `${topo("Confira os dados")}<div class="card"><b>Motorista:</b> ${esc(S.sessao.nome)}<br><b>Placa:</b> ${esc(r.placa)}<br><b>Combustível:</b> ${esc(r.combustivel)}<br>
-      <b>Data:</b> ${brData(r.data_abast)}<br><b>Posto:</b> ${esc(r.posto)}<br><b>Valor total:</b> R$ ${num(r.valor_total)}<br><b>Valor por litro:</b> R$ ${num(r.valor_litro)}<br><b>Odômetro:</b> ${fmtInt(r.odometro)} km</div>
+      <b>Data:</b> ${brData(r.data_abast)}<br><b>Posto:</b> ${esc(r.posto)}<br><b>Valor total:</b> R$ ${num(r.valor_total)}<br><b>Valor por litro:</b> R$ ${num(r.valor_litro)}<br>${ehArla(r.combustivel) && !r.odometro ? "" : `<b>Odômetro:</b> ${fmtInt(r.odometro)} km`}</div>
       <div class="metr"><div><b>${num(r.litros)}</b><span>Litros estimados</span></div><div><b>${r.km != null ? fmtInt(r.km) : "—"}</b><span>Km estimados</span></div><div><b>${r.consumo != null ? num(r.consumo) : "—"}</b><span>Km/L estimado</span></div></div>
       <p class="peq">Prévia baseada no último odômetro conhecido neste celular; pode mudar após o envio ou conferência. O rendimento pressupõe tanque cheio.</p>
       ${miniaturas(S.fotos)}${(r.alertas || []).map(a => `<div class="aviso">${esc(a)}</div>`).join("")}
@@ -1152,14 +1153,16 @@
     else if (sel === OUTRO && !(S.listas.postos || []).includes(posto)) alertas.push("Posto novo (não está na lista): " + posto);
     if (!total || total <= 0) erros.push("Informe o valor total pago.");
     if (!litro || litro < 2 || litro > 20) erros.push("Valor por litro inválido (esperado entre R$ 2,00 e R$ 20,00).");
-    if (!odo) erros.push("Informe o odômetro.");
+    const arla = ehArla(comb);
+    if (!odo && !arla) erros.push("Informe o odômetro.");
     if (S.fotos.length + fotosExistentes() === 0) erros.push("Tire pelo menos 1 foto do comprovante (ou escolha da galeria).");
     let litros = null, km = null, consumo = null, odoMsg = null;
     if (!erros.length) {
       litros = litrosPorValores(total, litro);
       if (litros <= 0) erros.push("O valor informado resulta em menos de 0,01 litro. Confira o valor e o preço.");
-      const ult = ultimoOdo(placa, S.edit && S.edit.origem === "fila" ? S.edit.id : null);
-      if (ult > 0) {
+      const ult = arla ? 0 : ultimoOdo(placa, S.edit && S.edit.origem === "fila" ? S.edit.id : null);
+      if (arla) { /* ARLA: sem consumo em km/L e sem conferência de odômetro */ }
+      else if (ult > 0) {
         if (odo <= ult) odoMsg = `O odômetro (${fmtInt(odo)} km) precisa ser maior que o último registrado desta placa (${fmtInt(ult)} km). Confira o número.`;
         else if (odo - ult > MAX_SALTO) odoMsg = `Diferença de ${fmtInt(odo - ult)} km desde o último registro é grande demais. Confira o odômetro.`;
         else {
@@ -1168,13 +1171,13 @@
           if (consumo != null && (consumo < f[0] || consumo > f[1])) alertas.push(`Consumo calculado de ${num(consumo, 1)} km/L está fora do comum. Confira os valores.`);
         }
       } else alertas.push("Primeiro registro deste veículo no sistema.");
-      if (litros > 400) alertas.push(`${fmtInt(litros)} litros é muito para um abastecimento. Confira o valor.`);
+      if (litros > 400 && !arla) alertas.push(`${fmtInt(litros)} litros é muito para um abastecimento. Confira o valor.`);
     }
     if (odoMsg) {
       if ($("#ovr") && $("#ovr").checked) alertas.push("Odômetro confirmado pelo motorista: " + odoMsg);
       else { erros.push(odoMsg + '<label class="chk" style="margin-top:.6rem"><input type="checkbox" id="ovr"> Conferi no painel: o odômetro está certo</label>'); }
     }
-    return { erros, rasc: { placa, combustivel: comb, data_abast: data, posto, valor_total: total, valor_litro: litro, odometro: odo, litros, km, consumo, alertas } };
+    return { erros, rasc: { placa, combustivel: comb, data_abast: data, posto, valor_total: total, valor_litro: litro, odometro: odo || 0, litros, km, consumo, alertas } };
   }
   function lerColeta() {
     const g = id => $("#" + id), erros = [], alertas = [];
