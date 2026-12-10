@@ -744,7 +744,7 @@
       : (checklistCfg() && S.veiculo ? '<p class="peq chk-ok">✅ Checklist de hoje feito.</p>' : "");
     return `${barra({ home: true })}${hero}<div class="home-corpo">${veic}${status}${alertaSaude}${chk}
       <div class="sec-t"><span>O que deseja fazer?</span><small>${ico("trend", 16)} Acesso rápido</small></div>
-      <div class="tiles">${tile(3, "ir", "abast", "fuel", "Abastecimento")}${tile(4, "ir", "coleta", "box", "Coletas")}${tile(5, "ir", "manutencao", "wrench", "Manutenção")}${tile(6, "ir", "clientes", "users", "Clientes")}${tile(7, "ir", "meus", "book", "Meus registros")}${tile(8, "ir", "dre", "chart", "Meu painel")}</div>
+      <div class="tiles">${tile(3, "ir", "abast", "fuel", "Abastecer")}${tile(4, "ir", "coleta", "box", "Coletas")}${tile(5, "ir", "manutencao", "wrench", "Manutenção")}${tile(6, "ir", "clientes", "users", "Clientes")}${tile(7, "ir", "meus", "book", "Meus registros")}${tile(8, "ir", "dre", "chart", "Meu painel")}</div>
       <div class="clinks">${cartaoLink(9, "frota", "truck", "Registros da Frota", "Informações da frota")}${cartaoLink(10, "saude", "heart", "Saúde do Caminhão", "Condição do veículo")}${cartaoLink(11, "diario", "book", "Meu diário de bordo", "Linha do tempo do dia")}${cartaoLink(12, "desempenho", "trend", "Meu desempenho", "Metas e resultados")}</div></div>${navInferior("home")}`;
   }
   function vVeiculos() {
