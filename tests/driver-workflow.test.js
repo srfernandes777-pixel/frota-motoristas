@@ -682,3 +682,41 @@ test("privacidade abre antes do login, volta ao login e avisa pouco espaço e no
   api.S.tela = "perfil"; api.render();
   assert.match(element("#app").innerHTML, /Tamanho da letra/); assert.match(element("#app").innerHTML, /nav-inf/);
 });
+
+test("tela de consulta não é redesenhada quando nada mudou (sem piscar)", () => {
+  const { api, element } = app();
+  const el = element("#app"); let gravacoes = 0, html = "";
+  Object.defineProperty(el, "innerHTML", { get: () => html, set: v => { html = v; gravacoes++; el.childNodes = [{}]; } });
+  api.S.tela = "home"; api.render(); const apos1 = gravacoes;
+  api.render(); api.render();
+  assert.equal(gravacoes, apos1, "o mesmo conteúdo não grava de novo");
+  api.S.tela = "perfil"; api.render();
+  assert.equal(gravacoes, apos1 + 1, "trocar de tela redesenha");
+  api.S.fonte = "grande"; api.S.tela = "perfil"; api.S.renderTela = "perfil";
+  const antes = gravacoes; api.render(); api.render();
+  assert.ok(gravacoes - antes <= 1, "no máximo uma gravação quando o conteúdo muda e nenhuma quando repete");
+});
+
+test("telas de formulário continuam sendo redesenhadas (campos preservados pela rotina própria)", () => {
+  const { api, element } = app();
+  const el = element("#app"); let gravacoes = 0, html = "";
+  Object.defineProperty(el, "innerHTML", { get: () => html, set: v => { html = v; gravacoes++; el.childNodes = [{}]; } });
+  api.S.tela = "abast"; api.S.fase = "form"; api.render(); const a = gravacoes; api.render();
+  assert.ok(gravacoes > a);
+});
+
+test("abastecimento de ARLA dispensa odômetro e litros calculam o valor por litro", () => {
+  const { api, element } = app();
+  api.S.tela = "abast"; api.S.fase = "form"; api.S.fotos = [{}]; api.S.veiculo = "ABC1234";
+  api.S.listas = { veiculos: [{ placa: "ABC1234", tipo: "Caminhão", ultimo_odometro: 1000 }], combustiveis: ["S10", "Arla"], postos: ["Posto A"] };
+  const campos = { ab_placa: "ABC1234", ab_comb: "Arla", ab_data: new Date().toISOString().slice(0, 10), ab_posto: "Posto A", ab_total: "40,00", ab_lit: "10,00", ab_litro: "", ab_odo: "" };
+  Object.entries(campos).forEach(([k, v]) => { element("#" + k).value = v; });
+  api.acoes["validar-abast"]();
+  assert.equal(api.S.fase, "confirmar");
+  assert.equal(api.S.rasc.valor_litro, 4);        // 40 / 10 L
+  assert.equal(api.S.rasc.odometro, 0);           // ARLA sem odômetro
+  assert.equal(api.S.rasc.consumo, null);         // sem km/L
+  element("#ab_comb").value = "S10"; api.S.fase = "form";
+  api.acoes["validar-abast"]();
+  assert.notEqual(api.S.fase, "confirmar");       // diesel continua exigindo o odômetro
+});

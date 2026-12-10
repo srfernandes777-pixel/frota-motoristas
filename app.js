@@ -256,6 +256,15 @@
     limparSessao(); S.sessao = null; S.veiculo = ""; S.rascunhos = {}; S.meus = null; S.manutencoes = null; S.historico = null; S.protocolos = {}; limparFluxo(); S.tela = "login"; S.aviso = "Sua sessão expirou. Entre de novo para continuar. Seus registros salvos no celular continuam guardados.";
     render();
   }
+  const chaveUlt = () => "frota_ult_ab_" + ((S.sessao && S.sessao.nome) || "");
+  function lerUltAb() { try { return JSON.parse(localStorage.getItem(chaveUlt()) || "{}") || {}; } catch (e) { return {}; } }
+  function lembrarAb(r) { try { localStorage.setItem(chaveUlt(), JSON.stringify({ placa: r.placa, combustivel: r.combustivel, posto: r.posto })); } catch (e) { /* sem espaço: ignora */ } }
+  function sugestaoAb() {  // preenche placa, combustível e posto com a última escolha (só o que ainda existe nas listas)
+    const u = lerUltAb(), L = S.listas || {}, placaSel = S.veiculo, vs = L.veiculos || [];
+    const ok = (lista, v) => v && (lista || []).includes(v);
+    const placa = vs.some(x => x.placa === placaSel) ? placaSel : (vs.some(x => x.placa === u.placa) ? u.placa : "");
+    return { placa, combustivel: ok(L.combustiveis, u.combustivel) ? u.combustivel : "", posto: ok(L.postos, u.posto) ? u.posto : "" };
+  }
   const ehArla = c => /^arla/i.test(String(c || "").trim());
   function ultimoOdo(placa, excluirId) {
     const v = ((S.listas && S.listas.veiculos) || []).find(x => x.placa === placa);
@@ -801,7 +810,7 @@
     (S.edit ? '<div class="info">✏️ Você está corrigindo um registro. Ao salvar, ele volta para conferência.</div>' : "");
 
   function vAbast() {
-    const r = S.rasc || {}, L = S.listas;
+    const L = S.listas, r = (S.rasc && Object.keys(S.rasc).length) ? S.rasc : (S.edit ? {} : sugestaoAb());
     if (!L || !L.veiculos.length || !L.combustiveis.length) return `${topo("⛽ Abastecimento")}<div class="erro">Faltam veículos ou combustíveis. Conecte-se à internet uma vez ou avise o responsável.</div>`;
     const minimo = r.data_abast && r.data_abast < diasAtras(DIAS_ATRAS) ? r.data_abast : diasAtras(DIAS_ATRAS);
     return `${topo("⛽ Abastecimento")}
@@ -810,6 +819,7 @@
       <label>Data do abastecimento</label><input type="date" id="ab_data" value="${r.data_abast || hoje()}" min="${minimo}" max="${hoje()}">
       ${seletorOutro("ab_posto", "Posto", L.postos || [], r.posto, "Nome do posto")}
       <label>Valor total pago (R$)</label><input id="ab_total" data-mask="money" placeholder="0,00" value="${r.valor_total ? num(r.valor_total) : ""}">
+      <label>Litros abastecidos <span class="peq">(opcional: se não souber o valor por litro)</span></label><input id="ab_lit" data-mask="money" inputmode="decimal" placeholder="0,00">
       <label>Valor por litro (R$)</label><input id="ab_litro" data-mask="money" placeholder="0,00" value="${r.valor_litro ? num(r.valor_litro) : ""}">
       <label>Odômetro (km) — como está no painel <span class="peq">(opcional no ARLA)</span></label><input id="ab_odo" data-mask="int" placeholder="Ex.: 125.430" value="${r.odometro ? fmtInt(r.odometro) : ""}">
       ${blocoFoto("ab", true)}<div id="msg"></div><button class="pri" data-act="validar-abast" style="margin-top:1rem">Continuar</button>`;
@@ -871,7 +881,7 @@
     const data = dataOperacional(tipo === "abast" ? r.data_abast : r.data_coleta);
     const dataExibida = data ? brData(data) : "Data ausente ou inválida";
     return tipo === "abast"
-      ? `<b>⛽ Abastecimento</b> · ${dataExibida}<br>${esc(r.placa)} · ${esc(r.combustivel)} · R$ ${num(r.valor_total)} · odômetro ${fmtInt(r.odometro)}`
+      ? `<b>⛽ Abastecimento</b> · ${dataExibida}<br>${esc(r.placa)} · ${esc(r.combustivel)}${r.posto ? " · " + esc(r.posto) : ""}<br>${r.valor_litro > 0 ? num(r.valor_total / r.valor_litro) + " L · " : ""}R$ ${num(r.valor_total)}${r.odometro > 0 ? " · odômetro " + fmtInt(r.odometro) : ""}`
       : `<b>📦 Coleta</b> · ${dataExibida}<br>${esc(r.placa)} · ${esc(r.cliente || "sem cliente")}<br>Coletou: 20 L × ${r.qtd_20} · 60 L × ${r.qtd_60} · 200 L × ${r.qtd_200}${(r.qtd_ent_20 || 0) + (r.qtd_ent_60 || 0) + (r.qtd_ent_200 || 0) ? `<br>Deixou: 20 L × ${r.qtd_ent_20 || 0} · 60 L × ${r.qtd_ent_60 || 0} · 200 L × ${r.qtd_ent_200 || 0}` : ""}`;
   }
   const mapsUrl = l => `https://www.google.com/maps/dir/?api=1&destination=${l.latitude},${l.longitude}`;
@@ -1147,7 +1157,9 @@
     const g = id => $("#" + id), erros = [], alertas = [];
     const placa = g("ab_placa").value, comb = g("ab_comb").value, data = g("ab_data").value;
     const sel = g("ab_posto").value, posto = sel === OUTRO ? g("ab_posto_txt").value.trim() : sel;
-    const total = parseNum(g("ab_total").value), litro = parseNum(g("ab_litro").value), odo = parseIntBR(g("ab_odo").value);
+    let total = parseNum(g("ab_total").value), litro = parseNum(g("ab_litro").value), odo = parseIntBR(g("ab_odo").value);
+    const litrosInf = g("ab_lit") ? parseNum(g("ab_lit").value) : null;
+    if ((!litro || litro <= 0) && total > 0 && litrosInf > 0) litro = round2(total / litrosInf);  // valor por litro calculado a partir dos litros
     if (!placa) erros.push("Selecione a placa."); if (!comb) erros.push("Selecione o combustível."); if (!data) erros.push("Informe a data.");
     if (!posto) erros.push("Selecione o posto (ou escolha “Outro” e digite o nome).");
     else if (sel === OUTRO && !(S.listas.postos || []).includes(posto)) alertas.push("Posto novo (não está na lista): " + posto);
@@ -1221,6 +1233,8 @@
         S.okMsg = ainda ? "📥 Salvo no celular! Será enviado automaticamente quando houver sinal." : "✅ Enviado!";
       }
       if (S.rascunhos) delete S.rascunhos[chaveRascunho(tipo)];
+      if (tipo === "abast") lembrarAb(r);
+      try { if (navigator.vibrate) navigator.vibrate(S.okNum != null ? [60, 40, 60] : 200); } catch (e) { /* aparelho sem vibração */ }
       S.fase = "ok"; S._fila = await contarFila(); render();
     } catch (e) { btn.disabled = false; msg(esc(e instanceof ApiErro ? msgErro(e) : "Não foi possível guardar o registro neste celular. Libere espaço e tente novamente.") + (e.rede ? " A correção de um registro já enviado precisa de internet." : "")); if (!e.rede && e.message === "sessao_invalida") sessaoExpirada(); }
   }
