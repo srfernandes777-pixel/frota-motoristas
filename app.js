@@ -313,7 +313,7 @@
         : enviados ? { t: `✅ ${enviados} registro(s) enviado(s)!`, c: "ok" } : { t: "Não há nada para enviar.", c: "info" };
     } else if (enviados) S.syncMsg = null;
     if (["home", "meus", "dre", "frota", "manutencoes"].includes(S.tela)) {
-      if (S.tela === "meus" || S.tela === "dre") await carregarMeus();
+      if (S.tela === "meus" || S.tela === "dre" || S.tela === "home") await carregarMeus();
       if (S.tela === "frota") await carregarUltimosAbast();
       if (S.tela === "manutencoes" && enviados) await carregarManutencoes();
       render();
@@ -751,7 +751,7 @@
     const chk = checklistPendente()
       ? `<div class="aviso anim" style="--i:2">📝 O checklist de hoje deste caminhão ainda não foi feito.<br><button class="pri" data-act="abrir-checklist">Fazer checklist agora</button></div>`
       : (checklistCfg() && S.veiculo ? '<p class="peq chk-ok">✅ Checklist de hoje feito.</p>' : "");
-    return `${barra({ home: true })}${hero}<div class="home-corpo">${veic}${status}${alertaSaude}${chk}
+    return `${barra({ home: true })}${hero}<div class="home-corpo">${veic}${status}${devolvidosHome()}${alertaSaude}${chk}
       <div class="sec-t"><span>O que deseja fazer?</span><small>${ico("trend", 16)} Acesso rápido</small></div>
       <div class="tiles">${tile(3, "ir", "abast", "fuel", "Abastecer")}${tile(4, "ir", "coleta", "box", "Coletas")}${tile(5, "ir", "manutencao", "wrench", "Manutenção")}${tile(6, "ir", "clientes", "users", "Clientes")}${tile(7, "ir", "meus", "book", "Meus registros")}${tile(8, "ir", "dre", "chart", "Meu painel")}</div>
       <div class="clinks">${cartaoLink(9, "frota", "truck", "Registros da Frota", "Informações da frota")}${cartaoLink(10, "saude", "heart", "Saúde do Caminhão", "Condição do veículo")}${cartaoLink(11, "diario", "book", "Meu diário de bordo", "Linha do tempo do dia")}${cartaoLink(12, "desempenho", "trend", "Meu desempenho", "Metas e resultados")}</div></div>${navInferior("home")}`;
@@ -1108,6 +1108,21 @@
     try { const dados = await rpc("app_meus", { p_token: token() }); if (!Array.isArray(dados) || dados.some(r => !r || typeof r !== "object" || !["abast", "coleta"].includes(r._tipo))) throw new Error("Resposta inválida da lista de registros. Avise o responsável para verificar a função app_meus."); if (S.sessao === sessao && S.meusRequisicao === requisicao) { S.meus = dados; S.meusErro = ""; } }
     catch (e) { if (S.sessao !== sessao || S.meusRequisicao !== requisicao) return; S.meus = null; S.meusErro = e.rede ? "Sem sinal: não consigo buscar os registros já enviados." : msgErro(e); if (!e.rede && e.message === "sessao_invalida") sessaoExpirada(); }
   }
+  // Registros devolvidos pela empresa para correção: aparecem em destaque na tela inicial.
+  async function carregarDevolvidos() {
+    if (!S.sessao || !online()) return;
+    const sessao = S.sessao;
+    await carregarMeus();
+    if (S.sessao === sessao && S.tela === "home") render();
+  }
+  function devolvidosHome() {
+    const lista = (Array.isArray(S.meus) ? S.meus : []).filter(r => r && r.status === "rejeitado");
+    if (!lista.length) return "";
+    const r = lista[0];
+    const tipo = r._tipo === "coleta" ? "coleta" : "abastecimento";
+    return `<div class="erro anim" style="--i:2" role="alert"><b>↩️ ${lista.length === 1 ? "A empresa devolveu 1 registro" : `A empresa devolveu ${lista.length} registros`} para você corrigir.</b>
+      ${r.motivo ? `<br>Motivo (${tipo}): ${esc(r.motivo)}` : ""}<br><button class="pri" data-act="ir" data-t="meus">Ver e corrigir</button></div>`;
+  }
   async function carregarUltimosAbast() {
     if (!online()) {
       S.ultimosAbastErro = S.ultimosAbast == null
@@ -1149,6 +1164,7 @@
       }
       render();
       if (t === "meus" || t === "dre") await carregarMeus();
+      if (t === "home") await carregarDevolvidos();
       if (t === "frota") await carregarUltimosAbast();
     }
     render();
@@ -1329,6 +1345,7 @@
       if (checklistPendente()) { S.chk = { fotos: {} }; S.tela = "checklist"; }
       render();
       carregarSaude(true);
+      carregarDevolvidos();
     },
     tema() { const t = $("#tema"); if (t) t.click(); render(); },
     "ver-privacidade"() { S.telaAntes = S.tela; S.tela = "privacidade"; render(); },
@@ -1560,6 +1577,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
     if (tela === "manutencoes") await carregarManutencoes();
     else if (tela === "meus" || tela === "dre") { await carregarMeus(); if (S.tela === tela) render(); }
     else if (tela === "frota") { await carregarUltimosAbast(); if (S.tela === tela) render(); }
+    else if (tela === "home") await carregarDevolvidos();
   }
   async function limparDadosEmpresa() {
     limparSessao();

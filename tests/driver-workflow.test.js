@@ -720,3 +720,21 @@ test("abastecimento de ARLA dispensa odômetro e litros calculam o valor por lit
   api.acoes["validar-abast"]();
   assert.notEqual(api.S.fase, "confirmar");       // diesel continua exigindo o odômetro
 });
+
+test("tela inicial avisa o motorista quando a empresa devolveu um registro", async () => {
+  const { api, context, element } = app();
+  api.S.veiculo = "ABC1D23"; api.S.tela = "home";
+  context.fetch = async url => ({ ok: true, json: async () => url.endsWith("app_meus") ? [
+    { _tipo: "abast", status: "aprovado", id: 1, data_abast: "2026-12-01", placa: "ABC1D23" },
+    { _tipo: "abast", status: "rejeitado", id: 2, data_abast: "2026-12-02", placa: "ABC1D23", motivo: "Foto do comprovante ilegível" }] : {} });
+  api.render();
+  assert.doesNotMatch(element("#app").innerHTML, /devolveu/);          // antes de consultar, nada aparece
+  await api.carregarMeus(); api.render();
+  const html = element("#app").innerHTML;
+  assert.match(html, /A empresa devolveu 1 registro/);
+  assert.match(html, /Foto do comprovante ilegível/);
+  assert.match(html, /data-t="meus"/);
+  context.fetch = async url => ({ ok: true, json: async () => url.endsWith("app_meus") ? [{ _tipo: "abast", status: "aprovado", id: 1, data_abast: "2026-12-01", placa: "ABC1D23" }] : {} });
+  await api.carregarMeus(); api.render();
+  assert.doesNotMatch(element("#app").innerHTML, /devolveu/);          // corrigido: o aviso some
+});
